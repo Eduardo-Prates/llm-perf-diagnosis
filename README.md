@@ -28,6 +28,7 @@ Class match, stability across repetitions and false positives on S0 are scored a
 | [`coleta/`](coleta/COMO_USAR.md) | Prompt templates, prompt generator and data-collection protocol |
 | `coleta/dados/` | K6 summary and telemetry per scenario, as inserted into the prompts |
 | `coleta/saida/` | The 72 generated prompts, the collection log (`registro.csv`), the raw responses and a manifest with prompt hashes |
+| [`avaliacao/RUBRICA.md`](avaliacao/RUBRICA.md) | Expert rubric, automatic scoring rules and analysis plan, frozen before data collection (tag `rubrica-v2`) |
 
 The working documentation (`LEIA-ME.md`, `COMO_USAR.md`) and the prompts are in Portuguese, the language used with the models.
 
