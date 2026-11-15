@@ -4,3 +4,6 @@ node_modules/
 Thumbs.db
 desktop.ini
 ~$*
+
+# Paper drafts are kept locally and in Overleaf only
+artigo/
