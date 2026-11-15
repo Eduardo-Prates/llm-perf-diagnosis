@@ -1,0 +1,16 @@
+{
+  "semente": 20261116,
+  "repeticoes": 3,
+  "niveis": ["L1", "L2"],
+  "modelos": [
+    { "id": "gemini", "nome": "Gemini", "plataforma": "https://gemini.google.com" },
+    { "id": "claude", "nome": "Claude", "plataforma": "https://claude.ai" },
+    { "id": "chatgpt", "nome": "ChatGPT", "plataforma": "https://chatgpt.com" }
+  ],
+  "cenarios": [
+    { "id": "S0", "descricao": "Sem falha (controle)", "rota": "/api/rota-a", "avaliacao_humana": false },
+    { "id": "S1", "descricao": "Acesso N+1 simulado", "rota": "/api/rota-b", "avaliacao_humana": true },
+    { "id": "S2", "descricao": "Memory leak", "rota": "/api/rota-c", "avaliacao_humana": true },
+    { "id": "S3", "descricao": "Bloqueio de CPU / event loop", "rota": "/api/rota-d", "avaliacao_humana": true }
+  ]
+}

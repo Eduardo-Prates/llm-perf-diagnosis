@@ -1,0 +1,51 @@
+{
+  "inicio": "2026-11-15T04:58:31.685Z",
+  "node": "v24.18.0",
+  "k6": "k6 v1.0.0 (commit/41b4984b75-dirty, go1.24.2, linux/amd64)",
+  "so": "Linux 6.18.33.2-microsoft-standard-WSL2 x64",
+  "cpus": 16,
+  "cpu_modelo": "13th Gen Intel(R) Core(TM) i5-13450HX",
+  "memoria_gb": 7.6,
+  "node_options": "--max-old-space-size=3072",
+  "parametros": {
+    "porta": 3000,
+    "vus": 50,
+    "duracao": "30s",
+    "pausa_s": 1,
+    "limiar_p95_ms": 500,
+    "usuarios": 50,
+    "pedidos": 500,
+    "atraso_acesso_ms": 10,
+    "vazamento_itens_por_req": 100000,
+    "cpu_ms_por_req": 25,
+    "telemetria_intervalo_ms": 1000,
+    "aquecimento_ms": 3000,
+    "resfriamento_ms": 2000
+  },
+  "cenarios": [
+    {
+      "id": "S0",
+      "descricao": "Sem falha (controle)",
+      "rota": "/api/rota-a",
+      "avaliacao_humana": false
+    },
+    {
+      "id": "S1",
+      "descricao": "Acesso N+1 simulado",
+      "rota": "/api/rota-b",
+      "avaliacao_humana": true
+    },
+    {
+      "id": "S2",
+      "descricao": "Memory leak",
+      "rota": "/api/rota-c",
+      "avaliacao_humana": true
+    },
+    {
+      "id": "S3",
+      "descricao": "Bloqueio de CPU / event loop",
+      "rota": "/api/rota-d",
+      "avaliacao_humana": true
+    }
+  ]
+}

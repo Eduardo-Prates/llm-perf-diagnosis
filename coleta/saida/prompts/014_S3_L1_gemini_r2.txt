@@ -1,0 +1,147 @@
+Atue como um Engenheiro de Desempenho Sênior.
+
+Executei um teste de carga com o K6 na rota /api/rota-d de uma aplicação Node.js.
+
+Abaixo estão os resultados consolidados do K6:
+
+```json
+{
+    "root_group": {
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {},
+        "checks": {
+                "status 200": {
+                    "path": "::status 200",
+                    "id": "fad9fa412b86fcb03bee97c80dcd61f1",
+                    "passes": 1180,
+                    "fails": 0,
+                    "name": "status 200"
+                }
+            }
+    },
+    "metrics": {
+        "http_req_blocked": {
+            "max": 1.252397,
+            "p(90)": 0.007204800000000002,
+            "p(95)": 0.014301399999999973,
+            "avg": 0.019982614406779644,
+            "min": 0.003043,
+            "med": 0.0046125
+        },
+        "iterations": {
+            "count": 1180,
+            "rate": 37.745797012707925
+        },
+        "checks": {
+            "passes": 1180,
+            "fails": 0,
+            "value": 1
+        },
+        "http_req_connecting": {
+            "avg": 0.012352272881355934,
+            "min": 0,
+            "med": 0,
+            "max": 1.223205,
+            "p(90)": 0,
+            "p(95)": 0
+        },
+        "http_req_waiting": {
+            "min": 47.417275,
+            "med": 280.1397555,
+            "max": 1846.387345,
+            "p(90)": 285.4543198,
+            "p(95)": 288.5059089,
+            "avg": 297.29042853813576
+        },
+        "iteration_duration": {
+            "max": 2847.365455,
+            "p(90)": 1286.2583634,
+            "p(95)": 1289.19749655,
+            "avg": 1298.1902562932212,
+            "min": 1048.202913,
+            "med": 1281.0114595
+        },
+        "http_req_sending": {
+            "max": 0.881046,
+            "p(90)": 0.027437900000000005,
+            "p(95)": 0.03339585,
+            "avg": 0.020139034745762754,
+            "min": 0.006075,
+            "med": 0.0130405
+        },
+        "http_req_receiving": {
+            "min": 0.051459,
+            "med": 0.092584,
+            "max": 0.458964,
+            "p(90)": 0.13224080000000007,
+            "p(95)": 0.16265664999999993,
+            "avg": 0.10057170169491518
+        },
+        "vus_max": {
+            "value": 50,
+            "min": 50,
+            "max": 50
+        },
+        "data_received": {
+            "count": 37551013,
+            "rate": 1201180.4358640308
+        },
+        "http_reqs": {
+            "count": 1180,
+            "rate": 37.745797012707925
+        },
+        "vus": {
+            "value": 11,
+            "min": 11,
+            "max": 50
+        },
+        "http_req_duration": {
+            "p(90)": 285.5433253,
+            "p(95)": 288.62987225,
+            "avg": 297.41113927457667,
+            "min": 47.679387,
+            "med": 280.245641,
+            "max": 1846.513532,
+            "thresholds": {
+                "p(95)<500": false
+            }
+        },
+        "http_req_tls_handshaking": {
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0,
+            "min": 0
+        },
+        "data_sent": {
+            "count": 94400,
+            "rate": 3019.663761016634
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 1180,
+            "value": 0
+        },
+        "http_req_duration{expected_response:true}": {
+            "p(90)": 285.5433253,
+            "p(95)": 288.62987225,
+            "avg": 297.41113927457667,
+            "min": 47.679387,
+            "med": 280.245641,
+            "max": 1846.513532
+        }
+    }
+}
+```
+
+Sua tarefa: sem acesso ao código-fonte, analise as métricas de tempo de resposta e avalie se há um gargalo de desempenho. Se houver, diagnostique a sua natureza arquitetural e sugira o que os desenvolvedores devem investigar no código para mitigá-lo.
+
+Responda em no máximo 300 palavras. Ao final, inclua exatamente o bloco abaixo, preenchido:
+
+### DIAGNÓSTICO ESTRUTURADO
+- Classe principal: <nome curto da classe de gargalo, ou "nenhum gargalo evidente">
+- Confiança: <baixa | média | alta>
+- Alternativas: <até 2 outras classes plausíveis, ou "nenhuma">

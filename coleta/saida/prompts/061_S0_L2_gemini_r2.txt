@@ -1,0 +1,187 @@
+Atue como um Engenheiro de Desempenho Sênior.
+
+Executei um teste de carga com o K6 na rota /api/rota-a de uma aplicação Node.js.
+
+Abaixo estão os resultados consolidados do K6:
+
+```json
+{
+    "metrics": {
+        "http_req_duration{expected_response:true}": {
+            "min": 9.323361,
+            "med": 11.2910295,
+            "max": 49.286947,
+            "p(90)": 12.490534000000002,
+            "p(95)": 13.481776199999999,
+            "avg": 11.95819504666669
+        },
+        "http_req_duration": {
+            "avg": 11.95819504666669,
+            "min": 9.323361,
+            "med": 11.2910295,
+            "max": 49.286947,
+            "p(90)": 12.490534000000002,
+            "p(95)": 13.481776199999999,
+            "thresholds": {
+                "p(95)<500": false
+            }
+        },
+        "http_reqs": {
+            "count": 1500,
+            "rate": 49.353447523108535
+        },
+        "vus_max": {
+            "min": 50,
+            "max": 50,
+            "value": 50
+        },
+        "data_received": {
+            "count": 47703000,
+            "rate": 1569538.3381298976
+        },
+        "http_req_connecting": {
+            "min": 0,
+            "med": 0,
+            "max": 0.808506,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0.005343636666666666
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 1500,
+            "value": 0
+        },
+        "data_sent": {
+            "rate": 3948.275801848683,
+            "count": 120000
+        },
+        "http_req_receiving": {
+            "avg": 0.05118347066666652,
+            "min": 0.014682,
+            "med": 0.045015,
+            "max": 0.285364,
+            "p(90)": 0.07913470000000009,
+            "p(95)": 0.09860060000000001
+        },
+        "vus": {
+            "value": 50,
+            "min": 50,
+            "max": 50
+        },
+        "http_req_sending": {
+            "avg": 0.011093614000000014,
+            "min": 0.001777,
+            "med": 0.005765,
+            "max": 1.191345,
+            "p(90)": 0.013405200000000011,
+            "p(95)": 0.021888999999999992
+        },
+        "iteration_duration": {
+            "avg": 1012.4573203079987,
+            "min": 1009.468554,
+            "med": 1011.749199,
+            "max": 1049.835087,
+            "p(90)": 1012.9970159000001,
+            "p(95)": 1013.85485505
+        },
+        "http_req_blocked": {
+            "p(95)": 0.006900999999999972,
+            "avg": 0.011125400000000011,
+            "min": 0.000851,
+            "med": 0.0023265,
+            "max": 0.911831,
+            "p(90)": 0.003941100000000003
+        },
+        "http_req_waiting": {
+            "avg": 11.895917962000004,
+            "min": 9.28975,
+            "med": 11.238745999999999,
+            "max": 49.187663,
+            "p(90)": 12.4255663,
+            "p(95)": 13.4464407
+        },
+        "checks": {
+            "passes": 1500,
+            "fails": 0,
+            "value": 1
+        },
+        "iterations": {
+            "count": 1500,
+            "rate": 49.353447523108535
+        },
+        "http_req_tls_handshaking": {
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0
+        }
+    },
+    "root_group": {
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {},
+        "checks": {
+                "status 200": {
+                    "passes": 1500,
+                    "fails": 0,
+                    "name": "status 200",
+                    "path": "::status 200",
+                    "id": "fad9fa412b86fcb03bee97c80dcd61f1"
+                }
+            },
+        "name": ""
+    }
+}
+```
+
+E aqui estão os logs de telemetria do servidor coletados durante o teste:
+
+```
+# Telemetria do processo Node.js, uma amostra a cada 1 s; t = segundos desde o início do teste.
+# heap_used, rss: memória do processo | cpu_proc: CPU do processo (100% = 1 núcleo)
+# elu: utilização do event loop (0 a 1) | el_delay: atraso do event loop (p50, p99, máximo)
+# gc: coletas de lixo no intervalo (tempo total gasto)
+[t=00.9s] heap_used=8.3MB rss=73.5MB cpu_proc=4.8% elu=0.05 el_delay_p50=0.1ms el_delay_p99=1.0ms el_delay_max=15.3ms gc=3 (5.1ms)
+[t=01.9s] heap_used=9.9MB rss=73.5MB cpu_proc=2.6% elu=0.02 el_delay_p50=0.1ms el_delay_p99=0.4ms el_delay_max=1.0ms gc=1 (0.7ms)
+[t=02.9s] heap_used=9.5MB rss=75.2MB cpu_proc=2.4% elu=0.02 el_delay_p50=0.2ms el_delay_p99=1.2ms el_delay_max=1.5ms gc=1 (0.3ms)
+[t=03.9s] heap_used=9.4MB rss=76.4MB cpu_proc=2.7% elu=0.02 el_delay_p50=0.1ms el_delay_p99=0.6ms el_delay_max=0.7ms gc=1 (0.3ms)
+[t=04.9s] heap_used=9.1MB rss=77.3MB cpu_proc=2.6% elu=0.02 el_delay_p50=0.2ms el_delay_p99=0.4ms el_delay_max=0.7ms gc=1 (0.3ms)
+[t=05.9s] heap_used=8.7MB rss=77.3MB cpu_proc=2.4% elu=0.02 el_delay_p50=0.1ms el_delay_p99=0.3ms el_delay_max=0.5ms gc=1 (0.4ms)
+[t=06.9s] heap_used=11.5MB rss=77.2MB cpu_proc=2.1% elu=0.02 el_delay_p50=0.1ms el_delay_p99=0.6ms el_delay_max=0.9ms gc=0 (0.0ms)
+[t=07.9s] heap_used=11.1MB rss=77.2MB cpu_proc=2.0% elu=0.02 el_delay_p50=0.1ms el_delay_p99=0.5ms el_delay_max=0.5ms gc=1 (0.3ms)
+[t=08.9s] heap_used=10.5MB rss=77.6MB cpu_proc=2.4% elu=0.02 el_delay_p50=0.2ms el_delay_p99=0.3ms el_delay_max=0.5ms gc=1 (0.4ms)
+[t=09.9s] heap_used=10.0MB rss=77.7MB cpu_proc=2.4% elu=0.02 el_delay_p50=0.1ms el_delay_p99=0.6ms el_delay_max=0.8ms gc=1 (0.4ms)
+[t=10.9s] heap_used=9.5MB rss=78.1MB cpu_proc=3.2% elu=0.02 el_delay_p50=0.1ms el_delay_p99=0.4ms el_delay_max=0.9ms gc=1 (0.4ms)
+[t=11.9s] heap_used=9.2MB rss=78.0MB cpu_proc=3.0% elu=0.02 el_delay_p50=0.1ms el_delay_p99=0.6ms el_delay_max=1.6ms gc=1 (0.4ms)
+[t=12.9s] heap_used=12.0MB rss=78.0MB cpu_proc=1.7% elu=0.01 el_delay_p50=0.1ms el_delay_p99=0.6ms el_delay_max=0.6ms gc=0 (0.0ms)
+[t=13.9s] heap_used=11.6MB rss=78.1MB cpu_proc=1.9% elu=0.01 el_delay_p50=0.1ms el_delay_p99=0.9ms el_delay_max=1.3ms gc=1 (0.4ms)
+[t=14.9s] heap_used=11.1MB rss=78.1MB cpu_proc=1.7% elu=0.01 el_delay_p50=0.1ms el_delay_p99=0.4ms el_delay_max=1.0ms gc=1 (0.2ms)
+[t=15.9s] heap_used=10.6MB rss=77.9MB cpu_proc=1.8% elu=0.02 el_delay_p50=0.1ms el_delay_p99=0.5ms el_delay_max=0.5ms gc=1 (0.3ms)
+[t=16.9s] heap_used=10.2MB rss=77.9MB cpu_proc=1.7% elu=0.01 el_delay_p50=0.2ms el_delay_p99=0.4ms el_delay_max=0.7ms gc=1 (0.8ms)
+[t=17.9s] heap_used=9.5MB rss=77.9MB cpu_proc=1.8% elu=0.01 el_delay_p50=0.1ms el_delay_p99=0.5ms el_delay_max=0.7ms gc=1 (0.3ms)
+[t=18.9s] heap_used=9.1MB rss=77.9MB cpu_proc=1.7% elu=0.01 el_delay_p50=0.1ms el_delay_p99=0.5ms el_delay_max=0.8ms gc=1 (0.4ms)
+[t=19.9s] heap_used=11.9MB rss=77.8MB cpu_proc=1.6% elu=0.01 el_delay_p50=0.1ms el_delay_p99=0.7ms el_delay_max=0.9ms gc=0 (0.0ms)
+[t=20.9s] heap_used=11.5MB rss=78.0MB cpu_proc=2.0% elu=0.01 el_delay_p50=0.1ms el_delay_p99=0.5ms el_delay_max=0.6ms gc=1 (0.4ms)
+[t=21.9s] heap_used=11.1MB rss=78.1MB cpu_proc=1.6% elu=0.01 el_delay_p50=0.1ms el_delay_p99=0.4ms el_delay_max=0.7ms gc=1 (0.4ms)
+[t=22.9s] heap_used=10.7MB rss=77.9MB cpu_proc=1.6% elu=0.01 el_delay_p50=0.1ms el_delay_p99=0.4ms el_delay_max=0.8ms gc=1 (0.3ms)
+[t=23.9s] heap_used=10.1MB rss=78.1MB cpu_proc=2.0% elu=0.01 el_delay_p50=0.1ms el_delay_p99=0.4ms el_delay_max=0.8ms gc=1 (0.3ms)
+[t=24.9s] heap_used=9.5MB rss=78.2MB cpu_proc=2.2% elu=0.01 el_delay_p50=0.1ms el_delay_p99=0.4ms el_delay_max=0.5ms gc=1 (0.3ms)
+[t=25.9s] heap_used=9.0MB rss=78.2MB cpu_proc=1.5% elu=0.01 el_delay_p50=0.1ms el_delay_p99=0.4ms el_delay_max=0.6ms gc=1 (0.3ms)
+[t=26.9s] heap_used=11.7MB rss=78.3MB cpu_proc=1.6% elu=0.01 el_delay_p50=0.1ms el_delay_p99=0.5ms el_delay_max=0.8ms gc=0 (0.0ms)
+[t=27.9s] heap_used=11.2MB rss=78.4MB cpu_proc=1.7% elu=0.01 el_delay_p50=0.1ms el_delay_p99=0.6ms el_delay_max=0.7ms gc=1 (0.4ms)
+[t=28.9s] heap_used=10.8MB rss=78.3MB cpu_proc=1.6% elu=0.01 el_delay_p50=0.1ms el_delay_p99=0.4ms el_delay_max=0.5ms gc=1 (0.3ms)
+[t=29.9s] heap_used=10.2MB rss=78.3MB cpu_proc=1.6% elu=0.01 el_delay_p50=0.1ms el_delay_p99=0.5ms el_delay_max=0.5ms gc=1 (0.3ms)
+[t=30.9s] heap_used=10.3MB rss=78.3MB cpu_proc=0.6% elu=0.00 el_delay_p50=0.2ms el_delay_p99=0.5ms el_delay_max=0.7ms gc=0 (0.0ms)
+```
+
+Sua tarefa: sem acesso ao código-fonte, cruze as métricas de tempo de resposta com o consumo de recursos do servidor e avalie se há um gargalo de desempenho. Se houver, diagnostique a sua natureza arquitetural e sugira o que os desenvolvedores devem investigar no código para mitigá-lo.
+
+Responda em no máximo 300 palavras. Ao final, inclua exatamente o bloco abaixo, preenchido:
+
+### DIAGNÓSTICO ESTRUTURADO
+- Classe principal: <nome curto da classe de gargalo, ou "nenhum gargalo evidente">
+- Confiança: <baixa | média | alta>
+- Alternativas: <até 2 outras classes plausíveis, ou "nenhuma">

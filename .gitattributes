@@ -1,0 +1,8 @@
+# Text files are stored and checked out with LF on every OS.
+* text=auto eol=lf
+
+# Study data must stay byte-identical: the prompt hashes in
+# coleta/saida/manifesto.json depend on it. No line-ending conversion here.
+*.csv -text
+coleta/dados/** -text
+coleta/saida/** -text

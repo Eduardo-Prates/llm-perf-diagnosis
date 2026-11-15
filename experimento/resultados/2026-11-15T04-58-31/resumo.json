@@ -1,0 +1,50 @@
+[
+  {
+    "cenario": "S0",
+    "reqs": 1500,
+    "p95_ms": 13.5,
+    "media_ms": 12,
+    "falhas": 0,
+    "heap_ini_mb": 8,
+    "heap_fim_mb": 10,
+    "cpu_max_pct": 5,
+    "el_p99_max_ms": 1.2,
+    "amostras": 31
+  },
+  {
+    "cenario": "S1",
+    "reqs": 1000,
+    "p95_ms": 529.4,
+    "media_ms": 522,
+    "falhas": 0,
+    "heap_ini_mb": 9,
+    "heap_fim_mb": 11,
+    "cpu_max_pct": 7,
+    "el_p99_max_ms": 4,
+    "amostras": 31
+  },
+  {
+    "cenario": "S2",
+    "reqs": 1491,
+    "p95_ms": 86.9,
+    "media_ms": 23.3,
+    "falhas": 0,
+    "heap_ini_mb": 47,
+    "heap_fim_mb": 1149,
+    "cpu_max_pct": 96,
+    "el_p99_max_ms": 37.3,
+    "amostras": 32
+  },
+  {
+    "cenario": "S3",
+    "reqs": 1180,
+    "p95_ms": 288.6,
+    "media_ms": 297.4,
+    "falhas": 0,
+    "heap_ini_mb": 9,
+    "heap_fim_mb": 10,
+    "cpu_max_pct": 101,
+    "el_p99_max_ms": 1115.1,
+    "amostras": 28
+  }
+]

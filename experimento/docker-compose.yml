@@ -1,0 +1,14 @@
+services:
+  experimento:
+    build: .
+    image: jserd-experimento
+    # Recursos fixos para que o comportamento sob carga não dependa da máquina.
+    cpus: 4
+    mem_limit: 4g
+    environment:
+      # Espaço para o vazamento do S2 crescer durante o teste sem estourar a heap.
+      NODE_OPTIONS: --max-old-space-size=3072
+    volumes:
+      - ..:/trabalho
+    working_dir: /trabalho/experimento
+    command: ["node", "rodar.mjs"]

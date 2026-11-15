@@ -1,0 +1,68 @@
+{
+  "gerado_em": "2026-11-15T05:05:40.664Z",
+  "rascunho": false,
+  "semente": 20261116,
+  "total": 72,
+  "avaliacao_humana": 18,
+  "prompts": {
+    "S0_L1": "d245aea248d5",
+    "S0_L2": "fec6a678ea54",
+    "S1_L1": "7cae0a87fdf0",
+    "S1_L2": "3ee5c2e77eda",
+    "S2_L1": "3f3e7b7cc11c",
+    "S2_L2": "d6e936473fec",
+    "S3_L1": "380a7296d05a",
+    "S3_L2": "d21ccfd4f3cc"
+  },
+  "config": {
+    "semente": 20261116,
+    "repeticoes": 3,
+    "niveis": [
+      "L1",
+      "L2"
+    ],
+    "modelos": [
+      {
+        "id": "gemini",
+        "nome": "Gemini",
+        "plataforma": "https://gemini.google.com"
+      },
+      {
+        "id": "claude",
+        "nome": "Claude",
+        "plataforma": "https://claude.ai"
+      },
+      {
+        "id": "chatgpt",
+        "nome": "ChatGPT",
+        "plataforma": "https://chatgpt.com"
+      }
+    ],
+    "cenarios": [
+      {
+        "id": "S0",
+        "descricao": "Sem falha (controle)",
+        "rota": "/api/rota-a",
+        "avaliacao_humana": false
+      },
+      {
+        "id": "S1",
+        "descricao": "Acesso N+1 simulado",
+        "rota": "/api/rota-b",
+        "avaliacao_humana": true
+      },
+      {
+        "id": "S2",
+        "descricao": "Memory leak",
+        "rota": "/api/rota-c",
+        "avaliacao_humana": true
+      },
+      {
+        "id": "S3",
+        "descricao": "Bloqueio de CPU / event loop",
+        "rota": "/api/rota-d",
+        "avaliacao_humana": true
+      }
+    ]
+  }
+}
