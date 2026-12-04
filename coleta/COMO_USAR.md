@@ -69,6 +69,24 @@ Para cada linha:
 
 As colunas `classe_principal`, `confianca`, `alternativas` e `classe_mapeada` ficam para a etapa de análise.
 
+### Coleta pelo Google Sheets
+
+Para duas pessoas coletarem ao mesmo tempo sem conflito no Git, a coleta usa uma planilha compartilhada no Google Sheets em vez de editar `registro.csv` direto. A planilha não tem o código cego.
+
+```bash
+node planilha_coleta.mjs gerar        # cria saida/planilha_coleta.csv para subir no Google Sheets
+```
+
+Na planilha, cada linha tem o link do prompt no GitHub (botão "Copy raw file" copia o texto exato). A resposta vai na coluna `resposta`: dê **duplo clique** na célula antes de colar, senão o Sheets espalha o texto por várias linhas. Se a célula mostrar `#ERROR!`, comece o texto com um apóstrofo (`'`).
+
+Depois da coleta, baixe a planilha (Arquivo > Fazer download > CSV) e importe:
+
+```bash
+node planilha_coleta.mjs importar <planilha.csv>
+```
+
+O script grava `saida/respostas/<id>.md`, preenche as colunas da coleta em `registro.csv` e lista o que conferir (metadados faltando, bloco estruturado ausente, texto colado fora da célula). Pode ser rodado várias vezes: respostas já gravadas e iguais são ignoradas.
+
 ## Avaliação humana
 
 A coluna `avaliacao_humana` marca 18 respostas: uma repetição sorteada por combinação de cenário com falha, nível e modelo. Os avaliadores recebem só essas, identificadas pelo `codigo_cego`, sem o nome do modelo. A planilha completa fica só com os autores.
