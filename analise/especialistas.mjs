@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Passo 3 da análise: notas dos especialistas.
 //
-// Coloque as planilhas devolvidas em analise/notas/notas_avaliador_{1,2,3}.csv e rode:
+// Coloque as planilhas devolvidas em analise/notas/notas_avaliador_<n>.csv
+// (uma por especialista, quantos forem; mínimo 2) e rode:
 //   node especialistas.mjs
 //
 // Calcula, conforme o plano de análise (avaliacao/RUBRICA.md, Seção 5):
@@ -11,7 +12,7 @@
 //   - C descritivo por nível.
 // Saídas: analise/resultados/especialistas.json, artigo/tab-especialistas.tex, artigo/tab-concordancia.tex
 
-import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { raizRepositorio, lerRegistro, lerCsv } from './lib/dados.mjs';
 import { alphaKrippendorff, wilcoxonPareadoExato } from './lib/estatistica.mjs';
@@ -26,12 +27,19 @@ const porCodigo = new Map(registro.map((it) => [it.codigo_cego, it]));
 const codigos = registro.map((it) => it.codigo_cego);
 
 const FAIXA = { A2: [1, 5], B: [1, 5], C: [0, 2] };
-const notas = [1, 2, 3].map((n) => {
-  const caminho = join(raiz, 'analise', 'notas', `notas_avaliador_${n}.csv`);
-  if (!existsSync(caminho)) {
-    console.error(`Falta ${caminho}`);
-    process.exit(1);
-  }
+const dirNotas = join(raiz, 'analise', 'notas');
+const numeros = existsSync(dirNotas)
+  ? readdirSync(dirNotas).map((f) => f.match(/^notas_avaliador_(\d+)\.csv$/)?.[1]).filter(Boolean).map(Number).sort((a, b) => a - b)
+  : [];
+if (numeros.length < 2) {
+  console.error(`São necessárias ao menos 2 planilhas notas_avaliador_<n>.csv em ${dirNotas} (encontradas: ${numeros.length}).`);
+  process.exit(1);
+}
+console.log(`Especialistas: ${numeros.length} (${numeros.map((n) => `notas_avaliador_${n}.csv`).join(', ')})`);
+const POR_EXTENSO = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const nEspecialistas = POR_EXTENSO[numeros.length] ?? String(numeros.length);
+const notas = numeros.map((n) => {
+  const caminho = join(dirNotas, `notas_avaliador_${n}.csv`);
   const linhas = lerCsv(caminho);
   const mapa = new Map();
   const erros = [];
@@ -93,7 +101,7 @@ const descritivoC = Object.fromEntries(['L1', 'L2'].map((n) => {
   return [n, { c0: g.filter((a) => a.C === 0).length, c1: g.filter((a) => a.C === 1).length, c2: g.filter((a) => a.C === 2).length, alegacoes: g.reduce((s, a) => s + a.alegacoes, 0), n: g.length }];
 }));
 
-writeFileSync(join(dirRes, 'especialistas.json'), JSON.stringify({ alfa, teste, descritivoC, agregado }, null, 2) + '\n');
+writeFileSync(join(dirRes, 'especialistas.json'), JSON.stringify({ n_especialistas: numeros.length, alfa, teste, descritivoC, agregado }, null, 2) + '\n');
 
 // ---------------------------------------------------------------------------
 // Tabelas LaTeX
@@ -101,7 +109,7 @@ writeFileSync(join(dirRes, 'especialistas.json'), JSON.stringify({ alfa, teste, 
 const linhas = celulas.map((ce, i) =>
   `${i % 3 === 0 ? NOME_CENARIO[ce.cenario] : ''} & ${NOME_MODELO[ce.modelo]} & ${fmt(ce.l1.A2, 1)} & ${fmt(ce.l1.B, 1)} & ${ce.l1.C} & ${fmt(ce.l2.A2, 1)} & ${fmt(ce.l2.B, 1)} & ${ce.l2.C} \\\\`);
 escreverTabelaLatex(raiz, 'tab-especialistas.tex', `\\begin{table*}[!ht]
-\\caption{Expert ratings per faulty scenario, model and observability level: mean of the three experts for A2 (calibration) and B (actionability), and the highest severity assigned for C (unsupported claims).}
+\\caption{Expert ratings per faulty scenario, model and observability level: mean of the ${nEspecialistas} experts for A2 (calibration) and B (actionability), and the highest severity assigned for C (unsupported claims).}
 \\label{tab:experts}
 \\centering
 \\small

@@ -5,8 +5,10 @@
 //
 // Saída: analise/pacote_avaliadores/avaliador_<n>/{avaliacao.html, notas_avaliador_<n>.csv}
 //
-// Uso: node pacote_avaliadores.mjs [--rascunho]
-//   --rascunho  gera mesmo sem todas as respostas ou sem o exemplo de calibração
+// Uso: node pacote_avaliadores.mjs [--avaliadores N] [--rascunho]
+//   --avaliadores N  número de especialistas (padrão 3). Todos recebem as mesmas
+//                    18 respostas, cada um numa ordem própria (semente 11 × n).
+//   --rascunho       gera mesmo sem todas as respostas ou sem o exemplo de calibração
 //
 // O exemplo de calibração fica em analise/calibracao/exemplo.md (ver o
 // LEIA-ME daquela pasta). Ele não pode ser uma das 18 respostas.
@@ -17,11 +19,14 @@ import { raizRepositorio, lerRegistro, lerResposta, lerPrompt, escreverCsv, emba
 
 const raiz = raizRepositorio();
 const rascunho = process.argv.includes('--rascunho');
-const AVALIADORES = [
-  { n: 1, semente: 11 },
-  { n: 2, semente: 22 },
-  { n: 3, semente: 33 },
-];
+const iN = process.argv.indexOf('--avaliadores');
+const nAvaliadores = iN === -1 ? 3 : Number(process.argv[iN + 1]);
+if (!Number.isInteger(nAvaliadores) || nAvaliadores < 2) {
+  console.error('--avaliadores precisa de um número inteiro ≥ 2.');
+  process.exit(1);
+}
+// Sementes 11, 22, 33, ...: os três primeiros recebem a mesma ordem de antes.
+const AVALIADORES = Array.from({ length: nAvaliadores }, (_, i) => ({ n: i + 1, semente: 11 * (i + 1) }));
 
 const itens = lerRegistro(raiz).filter((it) => it.avaliacao_humana === 'sim');
 if (itens.length !== 18) console.warn(`Atenção: ${itens.length} itens marcados para avaliação (esperado 18).`);
