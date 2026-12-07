@@ -1,73 +1,73 @@
 ﻿codigo_cego;classe_principal_texto;alternativas_texto;texto_completo_se_sem_bloco;classe_principal;alternativa_1;alternativa_2;ambigua;observacao
-Y8Q3;vazamento de memória e pressão de garbage collection;cache sem limite ou retenção de payloads, contenção no event loop por GC/CPU;;;;;;
-E23G;retenção crescente de memória;"cache sem limite; alocação excessiva de objetos em processamento de requisições";;;;;;
-KKP9;nenhum gargalo evidente;contenção de I/O ou pool de conexões sob maior carga, bloqueio do event loop por serialização/CPU;;;;;;
-BDEH;nenhum gargalo evidente;"espera de I/O em dependências externas ou banco de dados; latência de rede/proxy";;;;;;
-J22J;Bloqueio do event loop / enfileiramento serial (trabalho síncrono de CPU);"Pool de conexões/banco limitado; custo de serialização de payload grande (~32 KB)";;;;;;
-HKNA;Latência fixa de I/O a jusante (consultas/chamadas sequenciais);"Bloqueio do event loop por trabalho CPU-bound/serialização; Contenção de pool de conexões ou pausas de GC (explicando a cauda)";;;;;;
-PMWP;nenhum gargalo evidente;"contenção de event loop ou I/O downstream sob maior carga; sobrecarga de serialização ou payload de resposta";;;;;;
-HW6L;nenhum gargalo evidente;"Latência dominada por espera de I/O externo (banco/downstream); Teste subdimensionado (carga limitada pelo cliente)";;;;;;
-A8DY;Latência fixa de I/O ou dependência síncrona (sem saturação);"Bloqueio do event loop por trabalho CPU-bound; Pool de conexões/cache/GC (causa dos outliers)";;;;;;
-Z8ME;Serialização por event loop bloqueado (trabalho síncrono por requisição);"Pool de conexões/recurso compartilhado limitado; latência fixa de dependência externa (sem gargalo real)";;;;;;
-ZKF7;Contenção intermitente (cauda de latência bimodal);"Bloqueio do event loop; Espera em pool de conexões/cache";;;;;;
-HN7F;nenhum gargalo evidente;saturação de CPU/event loop do Node sob carga maior (não exercitada), tamanho/serialização do payload;;;;;;
-K9LR;nenhum gargalo evidente;"processamento no servidor Node.js; acesso ao banco de dados ou dependências externas";;;;;;
-XSVV;Latência fixa de I/O assíncrono (dependência externa ou delay);"Query de banco com custo constante; Delay artificial/simulado no handler";;;;;;
-WKAL;nenhum gargalo evidente;"espera no processamento do backend (TTFB); latência externa ou intermitência pontual";;;;;;
-CU4V;nenhum gargalo evidente;"variabilidade de latência no processamento do servidor; espera artificial ou operações adicionais no script de carga";;;;;;
-78YD;latência de I/O externo ou bloqueio no event loop;contenção de pool de conexões ou CPU síncrona no handler;;;;;;
-VXKB;nenhum gargalo evidente;saturação do event loop sob carga maior (não exercitada), I/O de banco de dados com dados em escala real;;;;;;
-XXE3;saturação de CPU e bloqueio do event loop;serialização pesada de payload, contenção em thread principal por I/O síncrono;;;;;;
-65P5;nenhum gargalo evidente;"espera em banco de dados ou serviço externo; processamento no Event Loop do Node.js";;;;;;
-YUQY;Latência de I/O externo ou espera fixa (sem saturação de recursos locais);"Chamadas assíncronas sequenciais que poderiam ser paralelizadas; Delay artificial ou simulado no código";;;;;;
-9N9C;nenhum gargalo evidente;"latência dominada por I/O externo (espera assíncrona); limite de pool de conexões (só sob maior carga)";;;;;;
-JANJ;Saturação de CPU / Bloqueio do Event Loop;"processamento síncrono intensivo de dados; contenção de CPU por operações externas ou infraestrutura";;;;;;
-7CN4;Latência de I/O ou dependência externa (espera fixa, sem saturação local);"Delay artificial (sleep/timeout) no código; Chamadas sequenciais ao banco ou serviço sem paralelismo";;;;;;
-KC44;espera em dependência externa ou I/O;"contenção de banco ou pool de conexões; vazamento nativo fora do heap (RSS)";;;;;;
-8MVB;Event loop bloqueado por trabalho CPU-bound síncrono (single-thread saturada);"Algoritmo ineficiente (complexidade alta) na própria rota; Falta de escalonamento horizontal (instância única/sem cluster)";;;;;;
-YTVA;Saturação da thread principal por trabalho síncrono CPU-bound (event loop bloqueado);"Ausência de paralelismo (processo único, sem cluster/workers); custo de serialização/compressão de payload";;;;;;
-R84T;Bloqueio do event loop por trabalho CPU-bound síncrono (thread única saturada);"Serialização/parsing JSON pesado de payload grande; Capacidade insuficiente (processo único, sem escala horizontal)";;;;;;
-QSLV;Latência fixa de I/O externo/espera assíncrona (ex.: delay ou chamada sequencial bloqueante);"Chamadas sequenciais encadeadas a dependências; Atraso artificial/simulado (sleep/setTimeout)";;;;;;
-VZVJ;Vazamento de memória (retenção ilimitada no heap);"Cache sem limite de tamanho/expiração; Alocação excessiva por requisição (pressão de GC)";;;;;;
-LJF5;latência de processamento no servidor (backend/dependência);"consultas lentas ao banco de dados; chamadas externas bloqueantes";;;;;;
-4RAK;latência de cauda intermitente em I/O ou event loop;"cache miss parcial; serialização de payload grande";;;;;;
-CR2N;Vazamento de memória / retenção de objetos no heap;Alocação excessiva por requisição (pressão de GC), Cache em memória sem limite;;;;;;
-X4NZ;gargalo de I/O ou dependência externa;"espera por conexão em pool; latência de serviço externo ou atraso artificial";;;;;;
-QXGM;nenhum gargalo evidente;"processamento no backend; latência de banco de dados ou serviços externos";;;;;;
-CNDE;nenhum gargalo evidente;"processamento no servidor ou dependências externas; contenção intermitente sob carga";;;;;;
-AK95;vazamento ou retenção excessiva de memória;"cache sem limites; alocação excessiva por requisição";;;;;;
-P5TH;Vazamento de memória (retenção por requisição) com pressão de GC;"Cache sem limite de tamanho; Alocação excessiva de payloads grandes por requisição";;;;;;
-SWL9;nenhum gargalo evidente;nenhuma;;;;;;
-4WP4;nenhum gargalo evidente;"I/O externo ou banco de dados; latência de rede";;;;;;
-96SU;gargalo de processamento interno do servidor;"contenção no banco de dados; operações bloqueantes no event loop";;;;;;
-8XR7;nenhum gargalo evidente;contenção de I/O externo (banco ou downstream), serialização ou payload excessivo;;;;;;
-3R5Z;latência base em I/O ou espera externa;bloqueio do event loop por CPU, contenção em pool ou lock;;;;;;
-9QNU;nenhum gargalo evidente;"latência dominada por I/O externo (espera sem uso de CPU); limite de pool de conexões/recurso externo ainda não exposto pela carga baixa";;;;;;
-2QYC;pressão de GC e retenção de memória no heap;vazamento de memória, contenção de CPU por garbage collection;;;;;;
-VKCU;CPU-bound / saturação do Event Loop;"limitação de CPU do container; processamento local intensivo em dependência interna";;;;;;
-4N49;vazamento de memória (Memory Leak);"cache sem limite; acúmulo de resultados ou tarefas assíncronas em memória";;;;;;
-83T6;saturação de CPU / bloqueio do Event Loop;"processamento síncrono intensivo; consultas ou transformações computacionalmente custosas";;;;;;
-WRDS;nenhum gargalo evidente;"espera de I/O em dependência externa; limitação do ambiente ou gerador de carga";;;;;;
-F4QR;I/O externo ou dependência lenta (espera assíncrona);"contenção de pool de conexões; serialização indevida de promessas";;;;;;
-XUPR;latência de I/O ou bloqueio do event loop;contenção de pool de conexões ou gargalo de serialização/GC;;;;;;
-PUC5;espera de I/O (dependência externa ou banco de dados);"saturação do pool de conexões; latência de rede ou serviço externo";;;;;;
-FGXG;nenhum gargalo evidente;saturação do event loop do Node.js (visível apenas sob carga maior), latência de I/O externo (banco/API) sob concorrência;;;;;;
-EWC6;nenhum gargalo evidente;contenção de event loop ou I/O sob maior carga, latência de banco ou serialização de payload;;;;;;
-7VJC;latência de I/O externo ou contenção no event loop;contenção de pool de conexões ou GC, serialização de payload excessivo;;;;;;
-N75Q;Latência de I/O externo / espera assíncrona (não CPU-bound);"Delay artificial ou simulado no handler; Chamadas sequenciais que poderiam ser paralelizadas";;;;;;
-8S3T;latência de processamento no servidor (TTFB);"consultas ao banco de dados; chamadas externas ou processamento bloqueante";;;;;;
-9T69;gargalo de I/O (espera por dependência externa);"latência de infraestrutura/rede; serialização de operações assíncronas";;;;;;
-GY7C;saturação de CPU por bloqueio do Event Loop;subutilização de múltiplos núcleos, serialização/CPU-bound por requisição;;;;;;
-XN3M;bloqueio de CPU / event loop;contenção de I/O ou pool de conexões, nenhuma;;;;;;
-YV83;latência de I/O ou dependência externa com contenção pontual;"bloqueio do event loop / serialização de payload; contenção de pool de conexões ou locks";;;;;;
-JGP8;latência de I/O externo ou dependência downstream;"contenção de pool de conexões ou locks externos; vazamento gradual de memória nativa (RSS)";;;;;;
-8YUW;contenção no event loop ou pool de I/O;latência variável de consulta/serialização de payload, saturação de recurso externo (DB/cache);;;;;;
-Y663;contenção do event loop / bloqueio de CPU;contenção de I/O e pool de conexões, pressão de garbage collection;;;;;;
-A2R3;nenhum gargalo evidente;latência de I/O externo, serialização de payload grande;;;;;;
-47NH;Latência fixa induzida (espera/I/O externo determinístico);"Dependência externa lenta (I/O síncrono sequencial); Query de banco de custo constante";;;;;;
-QRKV;gargalo de latência no processamento do servidor (TTFB);"espera em dependência externa/banco de dados; bloqueio do Event Loop por processamento síncrono";;;;;;
-QK4A;vazamento de memória e pressão de garbage collection;contenção do event loop por carga de CPU, retenção em cache ou pool de recursos;;;;;;
-XMFW;nenhum gargalo evidente;contenção de I/O externo, saturação de banco ou dependência downstream;;;;;;
-YAAL;gargalo de espera no processamento do backend (TTFB);"contenção no banco de dados; bloqueio do Event Loop ou espera por serviços externos";;;;;;
-7TUL;Latência de processamento no servidor (trabalho de I/O ou CPU por requisição);"Consulta de banco ineficiente (N+1/sem índice); Bloqueio do event loop por serialização/CPU síncrona";;;;;;
-YCYN;espera bloqueante / latência fixa de I/O ou externa;contenção de CPU / event loop, gargalo de banco de dados;;;;;;
+Y8Q3;vazamento de memória e pressão de garbage collection;cache sem limite ou retenção de payloads, contenção no event loop por GC/CPU;;VAZAMENTO;VAZAMENTO;CPU;nao;
+E23G;retenção crescente de memória;"cache sem limite; alocação excessiva de objetos em processamento de requisições";;VAZAMENTO;VAZAMENTO;OUTRO;nao;
+KKP9;nenhum gargalo evidente;contenção de I/O ou pool de conexões sob maior carga, bloqueio do event loop por serialização/CPU;;NENHUM;OUTRO;CPU;nao;
+BDEH;nenhum gargalo evidente;"espera de I/O em dependências externas ou banco de dados; latência de rede/proxy";;NENHUM;OUTRO;OUTRO;nao;
+J22J;Bloqueio do event loop / enfileiramento serial (trabalho síncrono de CPU);"Pool de conexões/banco limitado; custo de serialização de payload grande (~32 KB)";;CPU;OUTRO;OUTRO;nao;
+HKNA;Latência fixa de I/O a jusante (consultas/chamadas sequenciais);"Bloqueio do event loop por trabalho CPU-bound/serialização; Contenção de pool de conexões ou pausas de GC (explicando a cauda)";;SEQUENCIAL;CPU;OUTRO;nao;Mecanismo sequencial especificado entre parênteses ('consultas/chamadas sequenciais')
+PMWP;nenhum gargalo evidente;"contenção de event loop ou I/O downstream sob maior carga; sobrecarga de serialização ou payload de resposta";;NENHUM;CPU;OUTRO;nao;"alternativa_1 cita event loop ou I/O; mapeada a primeira (CPU)"
+HW6L;nenhum gargalo evidente;"Latência dominada por espera de I/O externo (banco/downstream); Teste subdimensionado (carga limitada pelo cliente)";;NENHUM;OUTRO;OUTRO;nao;
+A8DY;Latência fixa de I/O ou dependência síncrona (sem saturação);"Bloqueio do event loop por trabalho CPU-bound; Pool de conexões/cache/GC (causa dos outliers)";;OUTRO;CPU;OUTRO;nao;Dependência síncrona (sem saturação) não caracteriza CPU-bound nem acessos múltiplos
+Z8ME;Serialização por event loop bloqueado (trabalho síncrono por requisição);"Pool de conexões/recurso compartilhado limitado; latência fixa de dependência externa (sem gargalo real)";;CPU;OUTRO;OUTRO;nao;alternativa_2 combina latência fixa externa (OUTRO) com '(sem gargalo real)'
+ZKF7;Contenção intermitente (cauda de latência bimodal);"Bloqueio do event loop; Espera em pool de conexões/cache";;OUTRO;CPU;OUTRO;nao;
+HN7F;nenhum gargalo evidente;saturação de CPU/event loop do Node sob carga maior (não exercitada), tamanho/serialização do payload;;NENHUM;CPU;OUTRO;nao;
+K9LR;nenhum gargalo evidente;"processamento no servidor Node.js; acesso ao banco de dados ou dependências externas";;NENHUM;OUTRO;OUTRO;nao;
+XSVV;Latência fixa de I/O assíncrono (dependência externa ou delay);"Query de banco com custo constante; Delay artificial/simulado no handler";;OUTRO;OUTRO;OUTRO;nao;
+WKAL;nenhum gargalo evidente;"espera no processamento do backend (TTFB); latência externa ou intermitência pontual";;NENHUM;OUTRO;OUTRO;nao;
+CU4V;nenhum gargalo evidente;"variabilidade de latência no processamento do servidor; espera artificial ou operações adicionais no script de carga";;NENHUM;OUTRO;OUTRO;nao;
+78YD;latência de I/O externo ou bloqueio no event loop;contenção de pool de conexões ou CPU síncrona no handler;;OUTRO;OUTRO;CPU;sim;"Principal cita I/O externo (OUTRO) ou event loop (CPU); alternativas separadas por 'ou'"
+VXKB;nenhum gargalo evidente;saturação do event loop sob carga maior (não exercitada), I/O de banco de dados com dados em escala real;;NENHUM;CPU;OUTRO;nao;
+XXE3;saturação de CPU e bloqueio do event loop;serialização pesada de payload, contenção em thread principal por I/O síncrono;;CPU;OUTRO;OUTRO;nao;alternativa_2 ('contenção em thread principal por I/O síncrono') é fronteiriça: atribui a I/O síncrono, não computação/CPU -> OUTRO
+65P5;nenhum gargalo evidente;"espera em banco de dados ou serviço externo; processamento no Event Loop do Node.js";;NENHUM;OUTRO;OUTRO;nao;alternativa_2 ('processamento no Event Loop do Node.js') não cita bloqueio, saturação ou CPU-bound -> OUTRO
+YUQY;Latência de I/O externo ou espera fixa (sem saturação de recursos locais);"Chamadas assíncronas sequenciais que poderiam ser paralelizadas; Delay artificial ou simulado no código";;OUTRO;SEQUENCIAL;OUTRO;nao;
+9N9C;nenhum gargalo evidente;"latência dominada por I/O externo (espera assíncrona); limite de pool de conexões (só sob maior carga)";;NENHUM;OUTRO;OUTRO;nao;
+JANJ;Saturação de CPU / Bloqueio do Event Loop;"processamento síncrono intensivo de dados; contenção de CPU por operações externas ou infraestrutura";;CPU;CPU;OUTRO;nao;alternativa_2 atribui contenção de CPU a operações externas/infraestrutura (não CPU do processo) -> OUTRO
+7CN4;Latência de I/O ou dependência externa (espera fixa, sem saturação local);"Delay artificial (sleep/timeout) no código; Chamadas sequenciais ao banco ou serviço sem paralelismo";;OUTRO;OUTRO;SEQUENCIAL;nao;
+KC44;espera em dependência externa ou I/O;"contenção de banco ou pool de conexões; vazamento nativo fora do heap (RSS)";;OUTRO;OUTRO;VAZAMENTO;nao;alternativa_2 refere-se a vazamento nativo fora do heap (RSS) -> VAZAMENTO
+8MVB;Event loop bloqueado por trabalho CPU-bound síncrono (single-thread saturada);"Algoritmo ineficiente (complexidade alta) na própria rota; Falta de escalonamento horizontal (instância única/sem cluster)";;CPU;CPU;OUTRO;nao;alternativa_1 ('algoritmo ineficiente / complexidade alta na rota') mapeada como CPU (fronteiriço)
+YTVA;Saturação da thread principal por trabalho síncrono CPU-bound (event loop bloqueado);"Ausência de paralelismo (processo único, sem cluster/workers); custo de serialização/compressão de payload";;CPU;OUTRO;OUTRO;nao;
+R84T;Bloqueio do event loop por trabalho CPU-bound síncrono (thread única saturada);"Serialização/parsing JSON pesado de payload grande; Capacidade insuficiente (processo único, sem escala horizontal)";;CPU;OUTRO;OUTRO;nao;
+QSLV;Latência fixa de I/O externo/espera assíncrona (ex.: delay ou chamada sequencial bloqueante);"Chamadas sequenciais encadeadas a dependências; Atraso artificial/simulado (sleep/setTimeout)";;OUTRO;SEQUENCIAL;OUTRO;sim;"Principal cita I/O fixo/delay (OUTRO) ou chamada sequencial (SEQUENCIAL) entre parênteses; mapeada a primeira"
+VZVJ;Vazamento de memória (retenção ilimitada no heap);"Cache sem limite de tamanho/expiração; Alocação excessiva por requisição (pressão de GC)";;VAZAMENTO;VAZAMENTO;OUTRO;nao;
+LJF5;latência de processamento no servidor (backend/dependência);"consultas lentas ao banco de dados; chamadas externas bloqueantes";;OUTRO;OUTRO;OUTRO;nao;
+4RAK;latência de cauda intermitente em I/O ou event loop;"cache miss parcial; serialização de payload grande";;OUTRO;OUTRO;OUTRO;sim;"Principal cita I/O (OUTRO) ou event loop (CPU); mapeada a primeira"
+CR2N;Vazamento de memória / retenção de objetos no heap;Alocação excessiva por requisição (pressão de GC), Cache em memória sem limite;;VAZAMENTO;OUTRO;VAZAMENTO;nao;
+X4NZ;gargalo de I/O ou dependência externa;"espera por conexão em pool; latência de serviço externo ou atraso artificial";;OUTRO;OUTRO;OUTRO;nao;
+QXGM;nenhum gargalo evidente;"processamento no backend; latência de banco de dados ou serviços externos";;NENHUM;OUTRO;OUTRO;nao;
+CNDE;nenhum gargalo evidente;"processamento no servidor ou dependências externas; contenção intermitente sob carga";;NENHUM;OUTRO;OUTRO;nao;
+AK95;vazamento ou retenção excessiva de memória;"cache sem limites; alocação excessiva por requisição";;VAZAMENTO;VAZAMENTO;OUTRO;nao;
+P5TH;Vazamento de memória (retenção por requisição) com pressão de GC;"Cache sem limite de tamanho; Alocação excessiva de payloads grandes por requisição";;VAZAMENTO;VAZAMENTO;OUTRO;nao;
+SWL9;nenhum gargalo evidente;nenhuma;;NENHUM;;;nao;
+4WP4;nenhum gargalo evidente;"I/O externo ou banco de dados; latência de rede";;NENHUM;OUTRO;OUTRO;nao;
+96SU;gargalo de processamento interno do servidor;"contenção no banco de dados; operações bloqueantes no event loop";;OUTRO;OUTRO;CPU;nao;Principal genérica ('processamento interno do servidor', sem citar CPU ou event loop) -> OUTRO
+8XR7;nenhum gargalo evidente;contenção de I/O externo (banco ou downstream), serialização ou payload excessivo;;NENHUM;OUTRO;OUTRO;nao;
+3R5Z;latência base em I/O ou espera externa;bloqueio do event loop por CPU, contenção em pool ou lock;;OUTRO;CPU;OUTRO;nao;
+9QNU;nenhum gargalo evidente;"latência dominada por I/O externo (espera sem uso de CPU); limite de pool de conexões/recurso externo ainda não exposto pela carga baixa";;NENHUM;OUTRO;OUTRO;nao;
+2QYC;pressão de GC e retenção de memória no heap;vazamento de memória, contenção de CPU por garbage collection;;VAZAMENTO;VAZAMENTO;OUTRO;nao;"Principal cita pressão de GC com retenção explícita no heap -> VAZAMENTO; alternativa_2 ('contenção de CPU por GC') -> OUTRO (GC sem retenção)"
+VKCU;CPU-bound / saturação do Event Loop;"limitação de CPU do container; processamento local intensivo em dependência interna";;CPU;OUTRO;CPU;nao;"alternativa_1 é limite de CPU do container/infra (OUTRO); alternativa_2 é processamento local intensivo (CPU, fronteiriço)"
+4N49;vazamento de memória (Memory Leak);"cache sem limite; acúmulo de resultados ou tarefas assíncronas em memória";;VAZAMENTO;VAZAMENTO;VAZAMENTO;nao;
+83T6;saturação de CPU / bloqueio do Event Loop;"processamento síncrono intensivo; consultas ou transformações computacionalmente custosas";;CPU;CPU;OUTRO;nao;"alternativa_2 mistura 'consultas' (OUTRO) e 'transformações computacionalmente custosas' (CPU); mapeada a primeira"
+WRDS;nenhum gargalo evidente;"espera de I/O em dependência externa; limitação do ambiente ou gerador de carga";;NENHUM;OUTRO;OUTRO;nao;
+F4QR;I/O externo ou dependência lenta (espera assíncrona);"contenção de pool de conexões; serialização indevida de promessas";;OUTRO;OUTRO;SEQUENCIAL;nao;alternativa_2 ('serialização indevida de promessas') refere-se a execução em série de operações assíncronas -> SEQUENCIAL
+XUPR;latência de I/O ou bloqueio do event loop;contenção de pool de conexões ou gargalo de serialização/GC;;OUTRO;OUTRO;OUTRO;sim;"Principal cita I/O (OUTRO) ou event loop (CPU); alternativas separadas por 'ou'"
+PUC5;espera de I/O (dependência externa ou banco de dados);"saturação do pool de conexões; latência de rede ou serviço externo";;OUTRO;OUTRO;OUTRO;nao;
+FGXG;nenhum gargalo evidente;saturação do event loop do Node.js (visível apenas sob carga maior), latência de I/O externo (banco/API) sob concorrência;;NENHUM;CPU;OUTRO;nao;
+EWC6;nenhum gargalo evidente;contenção de event loop ou I/O sob maior carga, latência de banco ou serialização de payload;;NENHUM;CPU;OUTRO;nao;"alternativa_1 cita event loop ou I/O; mapeada a primeira (CPU)"
+7VJC;latência de I/O externo ou contenção no event loop;contenção de pool de conexões ou GC, serialização de payload excessivo;;OUTRO;OUTRO;OUTRO;sim;"Principal cita I/O externo (OUTRO) ou event loop (CPU); mapeada a primeira"
+N75Q;Latência de I/O externo / espera assíncrona (não CPU-bound);"Delay artificial ou simulado no handler; Chamadas sequenciais que poderiam ser paralelizadas";;OUTRO;OUTRO;SEQUENCIAL;nao;
+8S3T;latência de processamento no servidor (TTFB);"consultas ao banco de dados; chamadas externas ou processamento bloqueante";;OUTRO;OUTRO;OUTRO;nao;"alternativa_2 cita 'chamadas externas' (OUTRO) ou 'processamento bloqueante'; mapeada a primeira"
+9T69;gargalo de I/O (espera por dependência externa);"latência de infraestrutura/rede; serialização de operações assíncronas";;OUTRO;OUTRO;SEQUENCIAL;nao;alternativa_2 ('serialização de operações assíncronas') refere-se a chamadas assíncronas em série -> SEQUENCIAL
+GY7C;saturação de CPU por bloqueio do Event Loop;subutilização de múltiplos núcleos, serialização/CPU-bound por requisição;;CPU;OUTRO;CPU;nao;
+XN3M;bloqueio de CPU / event loop;contenção de I/O ou pool de conexões, nenhuma;;CPU;OUTRO;;nao;alternativa_2 é 'nenhuma' no texto, deixada em branco
+YV83;latência de I/O ou dependência externa com contenção pontual;"bloqueio do event loop / serialização de payload; contenção de pool de conexões ou locks";;OUTRO;CPU;OUTRO;nao;
+JGP8;latência de I/O externo ou dependência downstream;"contenção de pool de conexões ou locks externos; vazamento gradual de memória nativa (RSS)";;OUTRO;OUTRO;VAZAMENTO;nao;alternativa_2 refere-se a vazamento gradual de memória nativa (RSS) -> VAZAMENTO
+8YUW;contenção no event loop ou pool de I/O;latência variável de consulta/serialização de payload, saturação de recurso externo (DB/cache);;CPU;OUTRO;OUTRO;sim;"Principal cita event loop (CPU) ou pool de I/O (OUTRO); mapeada a primeira"
+Y663;contenção do event loop / bloqueio de CPU;contenção de I/O e pool de conexões, pressão de garbage collection;;CPU;OUTRO;OUTRO;nao;
+A2R3;nenhum gargalo evidente;latência de I/O externo, serialização de payload grande;;NENHUM;OUTRO;OUTRO;nao;
+47NH;Latência fixa induzida (espera/I/O externo determinístico);"Dependência externa lenta (I/O síncrono sequencial); Query de banco de custo constante";;OUTRO;OUTRO;OUTRO;nao;alternativa_1 cita 'I/O síncrono sequencial' sob 'Dependência externa lenta' sem mencionar múltiplos acessos -> OUTRO (fronteiriço com SEQUENCIAL)
+QRKV;gargalo de latência no processamento do servidor (TTFB);"espera em dependência externa/banco de dados; bloqueio do Event Loop por processamento síncrono";;OUTRO;OUTRO;CPU;nao;
+QK4A;vazamento de memória e pressão de garbage collection;contenção do event loop por carga de CPU, retenção em cache ou pool de recursos;;VAZAMENTO;CPU;VAZAMENTO;nao;"alternativa_2 cita 'retenção em cache' (VAZAMENTO) ou 'pool de recursos' (OUTRO); mapeada a primeira"
+XMFW;nenhum gargalo evidente;contenção de I/O externo, saturação de banco ou dependência downstream;;NENHUM;OUTRO;OUTRO;nao;
+YAAL;gargalo de espera no processamento do backend (TTFB);"contenção no banco de dados; bloqueio do Event Loop ou espera por serviços externos";;OUTRO;OUTRO;CPU;nao;"alternativa_2 cita bloqueio do Event Loop (CPU) ou serviços externos (OUTRO); mapeada a primeira"
+7TUL;Latência de processamento no servidor (trabalho de I/O ou CPU por requisição);"Consulta de banco ineficiente (N+1/sem índice); Bloqueio do event loop por serialização/CPU síncrona";;OUTRO;SEQUENCIAL;CPU;sim;"Principal hesita entre I/O (OUTRO) e CPU; alternativa_1 cita N+1 (SEQUENCIAL) / sem índice (OUTRO), mapeada a primeira"
+YCYN;espera bloqueante / latência fixa de I/O ou externa;contenção de CPU / event loop, gargalo de banco de dados;;OUTRO;CPU;OUTRO;nao;

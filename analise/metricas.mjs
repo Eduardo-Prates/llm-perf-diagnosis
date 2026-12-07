@@ -165,7 +165,7 @@ const totalLinha = (n) => {
 };
 
 const tabela = `\\begin{table*}[!ht]
-\\caption{Automatic metrics per model and observability level. S1--S3: top-1 matches out of three repetitions. Top-1 and Top-3: matches over the faulty scenarios. FP: false positives in the control S0. Stable: cells (scenario) whose three repetitions received the same main class. Paired top-1 comparison L1 vs.\\ L2 (exact McNemar, ${mcnemar.discordantes} discordant pairs): $p = ${fmtP(mcnemar.p).replace('$<$', '<')}$.}
+\\caption{Automatic metrics per model and observability level. S1--S3: top-1 matches out of three repetitions. Top-1 and Top-3: matches over the faulty scenarios. FP: false positives in the control S0. Stable: cells (scenario) whose three repetitions received the same main class. Paired top-1 comparison L1 vs.\\ L2 (exact McNemar, ${mcnemar.discordantes} discordant pairs): $p ${mcnemar.p < 0.001 ? "< 0.001" : "= " + mcnemar.p.toFixed(3)}$.}
 \\label{tab:auto}
 \\centering
 \\small

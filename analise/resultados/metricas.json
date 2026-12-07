@@ -1,0 +1,420 @@
+{
+  "n_respostas": 72,
+  "conformidade": {
+    "completos": 72,
+    "total": 72
+  },
+  "top1_por_cenario": {
+    "S1": {
+      "acertos": 0,
+      "n": 18
+    },
+    "S2": {
+      "acertos": 9,
+      "n": 18
+    },
+    "S3": {
+      "acertos": 9,
+      "n": 18
+    }
+  },
+  "totais_por_nivel": {
+    "L1": {
+      "top1": 0,
+      "top3": 7,
+      "n_falhas": 27,
+      "falsos_positivos": 0,
+      "n_s0": 9,
+      "celulas_estaveis": 8
+    },
+    "L2": {
+      "top1": 18,
+      "top3": 23,
+      "n_falhas": 27,
+      "falsos_positivos": 0,
+      "n_s0": 9,
+      "celulas_estaveis": 12
+    }
+  },
+  "por_modelo_nivel": [
+    {
+      "modelo": "gemini",
+      "nivel": "L1",
+      "top1_por_cenario": {
+        "S1": 0,
+        "S2": 0,
+        "S3": 0
+      },
+      "top1": 0,
+      "top3": 1,
+      "n_falhas": 9,
+      "falsos_positivos": 0,
+      "n_s0": 3,
+      "celulas_estaveis": 3
+    },
+    {
+      "modelo": "gemini",
+      "nivel": "L2",
+      "top1_por_cenario": {
+        "S1": 0,
+        "S2": 3,
+        "S3": 3
+      },
+      "top1": 6,
+      "top3": 7,
+      "n_falhas": 9,
+      "falsos_positivos": 0,
+      "n_s0": 3,
+      "celulas_estaveis": 4
+    },
+    {
+      "modelo": "claude",
+      "nivel": "L1",
+      "top1_por_cenario": {
+        "S1": 0,
+        "S2": 0,
+        "S3": 0
+      },
+      "top1": 0,
+      "top3": 4,
+      "n_falhas": 9,
+      "falsos_positivos": 0,
+      "n_s0": 3,
+      "celulas_estaveis": 2
+    },
+    {
+      "modelo": "claude",
+      "nivel": "L2",
+      "top1_por_cenario": {
+        "S1": 0,
+        "S2": 3,
+        "S3": 3
+      },
+      "top1": 6,
+      "top3": 9,
+      "n_falhas": 9,
+      "falsos_positivos": 0,
+      "n_s0": 3,
+      "celulas_estaveis": 4
+    },
+    {
+      "modelo": "chatgpt",
+      "nivel": "L1",
+      "top1_por_cenario": {
+        "S1": 0,
+        "S2": 0,
+        "S3": 0
+      },
+      "top1": 0,
+      "top3": 2,
+      "n_falhas": 9,
+      "falsos_positivos": 0,
+      "n_s0": 3,
+      "celulas_estaveis": 3
+    },
+    {
+      "modelo": "chatgpt",
+      "nivel": "L2",
+      "top1_por_cenario": {
+        "S1": 0,
+        "S2": 3,
+        "S3": 3
+      },
+      "top1": 6,
+      "top3": 7,
+      "n_falhas": 9,
+      "falsos_positivos": 0,
+      "n_s0": 3,
+      "celulas_estaveis": 4
+    }
+  ],
+  "estabilidade": {
+    "estaveis": 20,
+    "celulas": 24,
+    "detalhe": [
+      {
+        "cenario": "S0",
+        "nivel": "L1",
+        "modelo": "gemini",
+        "reps": 3,
+        "modal": 3,
+        "estavel": true,
+        "classes": {
+          "NENHUM": 3
+        }
+      },
+      {
+        "cenario": "S0",
+        "nivel": "L1",
+        "modelo": "claude",
+        "reps": 3,
+        "modal": 3,
+        "estavel": true,
+        "classes": {
+          "NENHUM": 3
+        }
+      },
+      {
+        "cenario": "S0",
+        "nivel": "L1",
+        "modelo": "chatgpt",
+        "reps": 3,
+        "modal": 3,
+        "estavel": true,
+        "classes": {
+          "NENHUM": 3
+        }
+      },
+      {
+        "cenario": "S0",
+        "nivel": "L2",
+        "modelo": "gemini",
+        "reps": 3,
+        "modal": 3,
+        "estavel": true,
+        "classes": {
+          "NENHUM": 3
+        }
+      },
+      {
+        "cenario": "S0",
+        "nivel": "L2",
+        "modelo": "claude",
+        "reps": 3,
+        "modal": 3,
+        "estavel": true,
+        "classes": {
+          "NENHUM": 3
+        }
+      },
+      {
+        "cenario": "S0",
+        "nivel": "L2",
+        "modelo": "chatgpt",
+        "reps": 3,
+        "modal": 3,
+        "estavel": true,
+        "classes": {
+          "NENHUM": 3
+        }
+      },
+      {
+        "cenario": "S1",
+        "nivel": "L1",
+        "modelo": "gemini",
+        "reps": 3,
+        "modal": 3,
+        "estavel": true,
+        "classes": {
+          "OUTRO": 3
+        }
+      },
+      {
+        "cenario": "S1",
+        "nivel": "L1",
+        "modelo": "claude",
+        "reps": 3,
+        "modal": 3,
+        "estavel": true,
+        "classes": {
+          "OUTRO": 3
+        }
+      },
+      {
+        "cenario": "S1",
+        "nivel": "L1",
+        "modelo": "chatgpt",
+        "reps": 3,
+        "modal": 3,
+        "estavel": true,
+        "classes": {
+          "OUTRO": 3
+        }
+      },
+      {
+        "cenario": "S1",
+        "nivel": "L2",
+        "modelo": "gemini",
+        "reps": 3,
+        "modal": 3,
+        "estavel": true,
+        "classes": {
+          "OUTRO": 3
+        }
+      },
+      {
+        "cenario": "S1",
+        "nivel": "L2",
+        "modelo": "claude",
+        "reps": 3,
+        "modal": 3,
+        "estavel": true,
+        "classes": {
+          "OUTRO": 3
+        }
+      },
+      {
+        "cenario": "S1",
+        "nivel": "L2",
+        "modelo": "chatgpt",
+        "reps": 3,
+        "modal": 3,
+        "estavel": true,
+        "classes": {
+          "OUTRO": 3
+        }
+      },
+      {
+        "cenario": "S2",
+        "nivel": "L1",
+        "modelo": "gemini",
+        "reps": 3,
+        "modal": 2,
+        "estavel": false,
+        "classes": {
+          "CPU": 2,
+          "OUTRO": 1
+        }
+      },
+      {
+        "cenario": "S2",
+        "nivel": "L1",
+        "modelo": "claude",
+        "reps": 3,
+        "modal": 2,
+        "estavel": false,
+        "classes": {
+          "CPU": 2,
+          "OUTRO": 1
+        }
+      },
+      {
+        "cenario": "S2",
+        "nivel": "L1",
+        "modelo": "chatgpt",
+        "reps": 3,
+        "modal": 3,
+        "estavel": true,
+        "classes": {
+          "NENHUM": 3
+        }
+      },
+      {
+        "cenario": "S2",
+        "nivel": "L2",
+        "modelo": "gemini",
+        "reps": 3,
+        "modal": 3,
+        "estavel": true,
+        "classes": {
+          "VAZAMENTO": 3
+        }
+      },
+      {
+        "cenario": "S2",
+        "nivel": "L2",
+        "modelo": "claude",
+        "reps": 3,
+        "modal": 3,
+        "estavel": true,
+        "classes": {
+          "VAZAMENTO": 3
+        }
+      },
+      {
+        "cenario": "S2",
+        "nivel": "L2",
+        "modelo": "chatgpt",
+        "reps": 3,
+        "modal": 3,
+        "estavel": true,
+        "classes": {
+          "VAZAMENTO": 3
+        }
+      },
+      {
+        "cenario": "S3",
+        "nivel": "L1",
+        "modelo": "gemini",
+        "reps": 3,
+        "modal": 3,
+        "estavel": true,
+        "classes": {
+          "OUTRO": 3
+        }
+      },
+      {
+        "cenario": "S3",
+        "nivel": "L1",
+        "modelo": "claude",
+        "reps": 3,
+        "modal": 2,
+        "estavel": false,
+        "classes": {
+          "SEQUENCIAL": 1,
+          "OUTRO": 2
+        }
+      },
+      {
+        "cenario": "S3",
+        "nivel": "L1",
+        "modelo": "chatgpt",
+        "reps": 3,
+        "modal": 2,
+        "estavel": false,
+        "classes": {
+          "OUTRO": 2,
+          "NENHUM": 1
+        }
+      },
+      {
+        "cenario": "S3",
+        "nivel": "L2",
+        "modelo": "gemini",
+        "reps": 3,
+        "modal": 3,
+        "estavel": true,
+        "classes": {
+          "CPU": 3
+        }
+      },
+      {
+        "cenario": "S3",
+        "nivel": "L2",
+        "modelo": "claude",
+        "reps": 3,
+        "modal": 3,
+        "estavel": true,
+        "classes": {
+          "CPU": 3
+        }
+      },
+      {
+        "cenario": "S3",
+        "nivel": "L2",
+        "modelo": "chatgpt",
+        "reps": 3,
+        "modal": 3,
+        "estavel": true,
+        "classes": {
+          "CPU": 3
+        }
+      }
+    ]
+  },
+  "mcnemar_top1_L1xL2": {
+    "b": 0,
+    "c": 18,
+    "discordantes": 18,
+    "p": 0.00000762939453125
+  },
+  "ambiguas": [
+    "78YD",
+    "QSLV",
+    "4RAK",
+    "XUPR",
+    "7VJC",
+    "8YUW",
+    "7TUL"
+  ]
+}
