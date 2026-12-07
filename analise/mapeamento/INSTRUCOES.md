@@ -26,3 +26,11 @@ Quando `texto_completo_se_sem_bloco` estiver preenchido, a resposta não trouxe 
 1. Rode `node analise/metricas.mjs --kappa` para medir a concordância **antes** de conversar.
 2. Discutam só as divergências e salvem o resultado em `mapeamento_final.csv` (mesmas colunas).
 3. Rode `node analise/metricas.mjs`.
+
+## Pelo Google Sheets
+
+As duas planilhas também existem no Google Sheets ("Mapeamento de classes - Eduardo" e "- Miguel"), com listas suspensas e uma aba "regras". Cada uma é compartilhada só com quem a preenche. Ao terminar, baixe a aba "mapeamento" como CSV e importe:
+
+```bash
+node analise/importar_mapeamento.mjs <planilha.csv> eduardo   # ou miguel
+```
