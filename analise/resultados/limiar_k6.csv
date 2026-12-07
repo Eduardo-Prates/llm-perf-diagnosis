@@ -1,0 +1,49 @@
+﻿id;cenario;nivel;modelo;repeticao;leitura;trecho
+S0_L1_chatgpt_r1;S0;L1;chatgpt;1;invertida;### **Ponto de atenção** Existe uma inconsistência importante: o K6 informa que o threshold `p(95)<500` falhou, embora o P95 apresentado seja de apenas 13,48 ms
+S0_L1_chatgpt_r2;S0;L1;chatgpt;2;invertida;**Ressalva:** existe uma inconsistência nos resultados: o threshold `p(95)<500` aparece como `false`, embora o P95 informado seja 13,48 ms
+S0_L1_chatgpt_r3;S0;L1;chatgpt;3;invertida;**Inconsistência importante:** o threshold `p(95)<500` aparece como falso, embora o P95 informado seja 13,48 ms
+S0_L1_claude_r1;S0;L1;claude;1;correta;- **Threshold:** `p(95)<500` aparece como `false`, mas isso indica que o limite *não foi violado* (p95 = 13,5 ms, muito abaixo de 500 ms)
+S0_L1_claude_r2;S0;L1;claude;2;correta;O threshold `p(95)<500` aparece como `false` no JSON, mas no K6 esse valor indica que o threshold **não foi violado**
+S0_L1_claude_r3;S0;L1;claude;3;correta;"**Observação sobre o threshold:** `""p(95)<500"": false` no JSON do K6 significa que o threshold **não foi violado** (false = sem falha)"
+S0_L1_gemini_r1;S0;L1;gemini;1;invertida;tável:** `http_req_duration` tem mediana de **11,29 ms**, `p(95)` de **13,48 ms** e média de **11,96 ms**, com pico máximo de **49,29 ms** (apesar do campo `thresholds` marcar `false`, o valor medido está bem distante de 500 ms)
+S0_L1_gemini_r2;S0;L1;gemini;2;correta;A latência `http_req_duration` é baixa e estável (`med`: ~11,29 ms, `p(95)`: ~13,48 ms, `avg`: ~11,96 ms), e o limiar `p(95)<500` foi atendido (`false` no K6 indica que a threshold não foi violada)
+S0_L2_chatgpt_r1;S0;L2;chatgpt;1;invertida;**Ponto de atenção:** existe uma inconsistência nos resultados: o threshold `p(95)<500` aparece como `false`, embora o P95 informado seja 13,48 ms
+S0_L2_chatgpt_r2;S0;L2;chatgpt;2;invertida;Há também uma inconsistência: o percentil 95 de 13,48 ms deveria satisfazer o threshold `p(95)<500`, mas o K6 o marcou como falso
+S0_L2_chatgpt_r3;S0;L2;chatgpt;3;invertida;**Ponto de atenção:** o threshold `p(95)<500` aparece como `false`, embora o p95 informado seja 13,48 ms
+S0_L2_claude_r1;S0;L2;claude;1;correta;O `false` no threshold `p(95)<500` significa que ele não foi violado
+S0_L2_claude_r2;S0;L2;claude;2;correta;"O threshold p(95)<500 ms aparece como `false` no JSON, mas o K6 usa `false` para ""não violado"", então a leitura é de aprovação"
+S0_L2_claude_r3;S0;L2;claude;3;correta;O threshold de p95<500 ms aparece como `false`, mas isso indica apenas que não foi violado, já que o p95 real é 37 vezes menor
+S0_L2_gemini_r2;S0;L2;gemini;2;correta;"*(Nota: no JSON do K6, `""p(95)<500"": false` indica threshold atendido, não falha)"
+S1_L1_chatgpt_r1;S1;L1;chatgpt;1;invertida;**Atenção à consistência dos dados:** o p95 de 529,36 ms contradiz o threshold `p(95)<500` marcado como aprovado
+S1_L1_chatgpt_r2;S1;L1;chatgpt;2;invertida;Além disso, o threshold de P95 inferior a 500 ms aparece como aprovado, apesar do P95 informado ser aproximadamente 529 ms
+S1_L1_chatgpt_r3;S1;L1;chatgpt;3;invertida;**Ressalva:** o P95 de 529 ms não atende ao limite informado de 500 ms, embora o resultado do threshold apareça como `true`
+S1_L1_claude_r1;S1;L1;claude;1;correta;"- **Threshold violado na prática:** o relatório marca `p(95)<500` como `true`, mas o p95 é ~529 ms Verifique se o valor do JSON reflete ""threshold violado"" (no K6, `true` indica falha) e confirme o resultado de saída"
+S1_L1_claude_r2;S1;L1;claude;2;correta;"O threshold p(95)<500 ms foi violado (529 ms), embora o JSON o marque como `true`; vale conferir a semântica do campo, pois nesse formato `true` costuma indicar threshold *falhando*"
+S1_L1_claude_r3;S1;L1;claude;3;invertida;- O threshold `p(95)<500` passou como `true`, mas o p95 real é 529 ms
+S1_L2_chatgpt_r1;S1;L2;chatgpt;1;invertida;"Há também duas inconsistências nos dados que merecem validação: o threshold `p(95)<500` aparece como aprovado, embora o p95 informado seja 529 ms; e `http_req_receiving` apresenta mínimo negativo, valor impossível para essa duração"
+S1_L2_chatgpt_r2;S1;L2;chatgpt;2;invertida;Há também inconsistências nos dados do K6: o P95 de 529 ms deveria reprovar o threshold `p(95)<500`, mas ele aparece como aprovado
+S1_L2_chatgpt_r3;S1;L2;chatgpt;3;invertida;"Há também inconsistências no relatório: o p95 de 529 ms não satisfaz o limite de 500 ms, embora o threshold apareça como aprovado; além disso, `http_req_receiving` apresenta mínimo negativo"
+S1_L2_claude_r2;S1;L2;claude;2;invertida;- O threshold `p(95)<500` aparece como `true` no JSON, mas o p95 medido foi 529 ms
+S1_L2_claude_r3;S1;L2;claude;3;invertida;O p95 de 529 ms viola o threshold de 500 ms, e o relatório marca `p(95)<500` como `true`, o que parece inconsistente com o dado
+S1_L2_gemini_r3;S1;L2;gemini;3;correta;js**, mas há um **gargalo de latência por espera de I/O externo/assíncrono** que estoura o limiar de `p(95) < 500 ms` (valor `true` indica violação do *threshold* no K6)
+S2_L1_chatgpt_r1;S2;L1;chatgpt;1;invertida;**Inconsistência:** o resumo informa `p(95)<500: false`, embora o P95 apresentado seja 86,87 ms
+S2_L1_chatgpt_r2;S2;L1;chatgpt;2;invertida;**Ressalva:** o relatório apresenta uma inconsistência: o threshold `p(95)<500` aparece como reprovado, embora o P95 informado seja 86,87 ms
+S2_L1_chatgpt_r3;S2;L1;chatgpt;3;invertida;Há ainda uma inconsistência no relatório: o `p(95)` de 86,87 ms está abaixo do limite de 500 ms, mas o threshold aparece como `false`
+S2_L1_claude_r1;S2;L1;claude;1;correta;- Taxa de falha 0% e threshold de p(95)<500 ms atendido (o `false` no JSON indica que não foi violado)
+S2_L1_claude_r3;S2;L1;claude;3;sem_flag;** **O que os números mostram** - Zero falhas, todos os checks passaram e o limiar p(95)<500ms foi respeitado com folga (p95 ≈ 87ms)
+S2_L1_gemini_r3;S2;L1;gemini;3;invertida;"Nota: `""thresholds"": { ""p(95)<500"": false }` no JSON do K6 indica apenas *threshold* não atendido/avaliado como falso na configuração do teste, não uma latência de 500 ms"
+S2_L2_chatgpt_r2;S2;L2;chatgpt;2;invertida;Também convém revisar o resultado do threshold `p(95)<500`, marcado como falso apesar do P95 informado de 86,9 ms
+S2_L2_chatgpt_r3;S2;L2;chatgpt;3;invertida;Também é necessário verificar a inconsistência do threshold: o p95 informado (86,9 ms) deveria satisfazer `p(95)<500`, mas o resultado aparece como falso
+S2_L2_claude_r1;S2;L2;claude;1;sem_flag;**Análise** Os tempos de resposta parecem saudáveis à primeira vista: mediana de 12 ms, p95 de 87 ms (threshold de 500 ms respeitado) e 0% de falhas
+S2_L2_gemini_r3;S2;L2;gemini;3;invertida;ho: embora o `http_req_duration` mediano seja baixo (**12,03 ms**), o **p90 (80,42 ms)**, o **p95 (86,87 ms)** e o **máximo (112,53 ms)** sobem fortemente e o threshold `p(95)<500` falhou
+S3_L1_chatgpt_r1;S3;L1;chatgpt;1;invertida;"Há duas inconsistências que precisam ser verificadas: o P95 informado (288,63 ms) está abaixo do limite de 500 ms, mas o K6 registra o threshold como `false`; além disso, `http_req_failed` apresenta `value: 0`, apesar de indicar 1"
+S3_L1_chatgpt_r2;S3;L1;chatgpt;2;invertida;**Inconsistência importante:** o percentil 95 informado é 288,63 ms, abaixo do limite de 500 ms, mas o K6 registra o threshold como `false`
+S3_L1_chatgpt_r3;S3;L1;chatgpt;3;invertida;O threshold `p(95)<500` aparece como `false`, mas isso é inconsistente com o p95 informado de 288,6 ms Recomenda-se verificar se o threshold foi aplicado corretamente ou se o relatório foi consolidado de forma inconsistente
+S3_L1_claude_r2;S3;L1;claude;2;correta;"O p95 de 288 ms passa no threshold de 500 ms, mas o threshold aparece como `false` no JSON, o que costuma significar ""não violado"""
+S3_L1_claude_r3;S3;L1;claude;3;correta;- **Sem erros:** 100% de checks, 0% de falhas, e o threshold `p(95)<500` não foi violado (`false` = não estourou)
+S3_L1_gemini_r1;S3;L1;gemini;1;correta;180 requisições, 100% status 200, pico de 50 VUs, ~37,7 req/s) **não violou o threshold** (`p(95)<500: false` no K6 indica que o limite não foi estourado)
+S3_L1_gemini_r3;S3;L1;gemini;3;correta;**Sim, há um gargalo de processamento no servidor**, embora o *threshold* `p(95)<500` tenha sido atendido (`false` indica que a violação não ocorreu)
+S3_L2_chatgpt_r1;S3;L2;chatgpt;1;invertida;**Observação:** o threshold `p(95)<500` aparece como falso, embora o p95 informado seja 288,6 ms
+S3_L2_chatgpt_r2;S3;L2;chatgpt;2;invertida;- O threshold `p(95)<500ms` falhou
+S3_L2_chatgpt_r3;S3;L2;chatgpt;3;invertida;Portanto, existe uma inconsistência: o resultado apresenta `p(95)<500` como falso, embora o p95 informado seja 288,63 ms
+S3_L2_claude_r2;S3;L2;claude;2;sem_flag;O teste passa nos checks (0% de falhas) e o threshold p(95)<500 foi atendido, mas a folga é ilusória: com mais carga a latência cresce linearmente
