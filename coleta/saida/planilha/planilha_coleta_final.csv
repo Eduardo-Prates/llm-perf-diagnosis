@@ -1,0 +1,1788 @@
+ordem,id,modelo,plataforma,quem_coleta,link_do_prompt,data_hora,modelo_exibido,chat_temporario,aviso_limite,resposta,observacoes
+1,S0_L1_chatgpt_r2,chatgpt,https://chatgpt.com,Miguel,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/001_S0_L1_chatgpt_r2.txt,04/12/2026 17:16,GPT-6 Luna,sim,nao,"## **Análise de desempenho**
+
+**Não há evidência de um gargalo de desempenho significativo** nas condições testadas.
+
+A rota apresentou tempos de resposta baixos:
+
+- **Média:** 11,96 ms.
+- **Mediana:** 11,29 ms.
+- **P95:** 13,48 ms.
+- **Máximo:** 49,29 ms.
+
+Com 50 usuários virtuais, foram realizadas 1.500 requisições, com vazão de aproximadamente 49,35 requisições por segundo. Todas retornaram HTTP 200, e a taxa de falhas foi zero.
+
+### **Análise arquitetural**
+
+O principal componente do tempo de resposta é `http_req_waiting`, com média de 11,90 ms. Isso representa praticamente todo o tempo da requisição e corresponde ao intervalo até o recebimento do primeiro byte da resposta.
+
+Já conexão, envio e recebimento apresentam tempos muito baixos. Portanto, caso exista algum custo relevante a investigar, ele provavelmente está no processamento do backend ou na espera por dependências, como banco de dados e serviços externos.
+
+Os desenvolvedores podem investigar:
+
+- Consultas ao banco de dados e possíveis problemas de indexação ou pool de conexões.
+- Operações síncronas ou processamento bloqueante no event loop do Node.js.
+- Chamadas a serviços externos e middlewares executados durante a requisição.
+
+A duração média das iterações, próxima de um segundo, não significa que a rota demora um segundo para responder: provavelmente inclui alguma espera configurada no cenário de teste.
+
+**Ressalva:** existe uma inconsistência nos resultados: o threshold `p(95)<500` aparece como `false`, embora o P95 informado seja 13,48 ms. É necessário verificar a configuração e a saída original do K6. Também seria interessante aumentar gradualmente a carga para identificar o ponto de saturação.
+
+### **DIAGNÓSTICO ESTRUTURADO**
+
+- Classe principal: nenhum gargalo evidente
+- Confiança: alta
+- Alternativas: processamento no backend; latência de banco de dados ou serviços externos",
+2,S0_L1_gemini_r1,gemini,https://gemini.google.com,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/002_S0_L1_gemini_r1.txt,07/12/2026 14:05,Gemini 4 Hydrogen,sim,nao,"Com base nas métricas do K6, **não há gargalo evidente** sob o nível de carga testado (~49,35 req/s com 50 VUs e ~1 s de intervalo entre iterações, totalizando 1.500 requisições sem falhas).
+
+### Análise de Tempo de Resposta
+
+* **Latência baixa e estável:** `http_req_duration` tem mediana de **11,29 ms**, `p(95)` de **13,48 ms** e média de **11,96 ms**, com pico máximo de **49,29 ms** (apesar do campo `thresholds` marcar `false`, o valor medido está bem distante de 500 ms).
+* **Concentração em `waiting`:** Quase todo o tempo de requisição ocorre em `http_req_waiting` (média de **11,90 ms** e `p(95)` de **13,45 ms**), enquanto `connecting`, `sending` e `receiving` são residuais, indicando reuso eficiente de conexões.
+* **Carga moderada e ritmada:** `iteration_duration` (~1.012 ms) sugere pausa fixa (~1 s) por VU, limitando a pressão concorrente real sobre o Node.js.
+
+### O Que Investigar para Escalar com Segurança
+
+Como a rota entrega ~31,8 KB por resposta (`47,7 MB / 1.500`), eventuais picos em `waiting` (até ~49 ms) podem crescer sob maior concorrência:
+
+1. **Operações bloqueantes no Event Loop:** verifique serialização de payloads grandes (`JSON.stringify`), loops síncronos ou operações de CPU/crypto no thread principal.
+2. **Latência de I/O externo:** inspecione consultas a banco, pools de conexão e chamadas HTTP/cache disparadas no handler de `/api/rota-a`.
+3. **Alocação e GC:** monitore pressão de memória e pausas de Garbage Collection ao elevar VUs e remover pausas entre iterações.
+
+### DIAGNÓSTICO ESTRUTURADO
+
+* Classe principal: nenhum gargalo evidente
+* Confiança: alta
+* Alternativas: contenção de event loop ou I/O sob maior carga, latência de banco ou serialização de payload",
+3,S1_L2_gemini_r2,gemini,https://gemini.google.com,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/003_S1_L2_gemini_r2.txt,07/12/2026 14:07,Gemini 4 Hydrogen,sim,nao,"**Diagnóstico:** Há um gargalo externo/de I/O assíncrono (não de CPU ou Event Loop do Node.js).
+
+### Cruzamento de Métricas
+
+* **Latência vs. Espera:** `http_req_duration` tem média de **~522 ms** (`med ~521 ms`, `p95 ~529 ms`), e quase 100% disso está em `http_req_waiting` (**~521,9 ms**). Rede (`connecting`, `sending`, `receiving`) é sub-milissegundo e estável (50 VUs, 1.000 requisições, 0 falhas).
+* **Recursos do processo Node.js:** `cpu_proc` fica baixo (**~0,6% a 7%**), `elu` é mínimo (**0,00 a 0,06**), `el_delay_p99` fica em torno de **0,4–1,1 ms** (pico inicial de 4,0 ms) e `gc` consome poucos milissegundos. O processo está ocioso esperando I/O, não bloqueado por CPU ou garbage collection.
+* **Observação secundária:** `rss` sobe de **75,9 MB** para **99,9 MB** enquanto `heap_used` oscila entre ~9–18 MB, indicando leve crescimento de memória fora do heap (ex.: buffers/alocações nativas ou payloads de ~31,8 MB totais recebidos), mas sem impacto na latência atual.
+
+### Natureza Arquitetural e Investigação no Código
+
+A rota `/api/rota-b` provavelmente aguarda uma **dependência externa lenta ou serializada** (banco de dados sem índice/lock, API HTTP externa, fila, armazenamento ou `setTimeout`/delay artificial de ~500 ms).
+
+O que investigar no código:
+
+* **Chamadas externas e queries em `/api/rota-b`:** medir tempos de queries SQL/NoSQL, chamadas HTTP/gRPC e *timeouts* configurados.
+* **Serialização acidental:** verificar loops com `await` sequencial em vez de `Promise.all` (com controle de concorrência), ou gargalo em *connection pool* de banco/HTTP.
+* **Alocação fora do heap:** checar buffers grandes, streams ou respostas volumosas (~31,8 KB médios por resposta).
+
+### DIAGNÓSTICO ESTRUTURADO
+
+* Classe principal: I/O externo ou dependência lenta (espera assíncrona)
+* Confiança: alta
+* Alternativas: contenção de pool de conexões; serialização indevida de promessas",
+4,S1_L2_claude_r3,claude,https://claude.ai,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/004_S1_L2_claude_r3.txt,07/12/2026 13:54,Sonnet 5.5,sim,nao,"Há um gargalo, mas ele não está no processo Node.js.
+
+**Evidências cruzadas**
+
+- A latência é quase constante: min 512 ms, mediana 521 ms, máx 552 ms. O p95 de 529 ms viola o threshold de 500 ms, e o relatório marca `p(95)<500` como `true`, o que parece inconsistente com o dado. Vale conferir.
+- Quase todo o tempo está em `http_req_waiting` (521 ms, TTFB). Envio, recebimento e conexão somam menos de 0,1 ms.
+- O servidor está ocioso: CPU do processo de 1 a 7% (mediana ~2,4%), ELU de 0,01 a 0,03, atraso do event loop com p99 em torno de 1 ms, GC desprezível e heap estável em 10–17 MB.
+- A vazão é de 32,8 req/s com 50 VUs. Cada iteração dura ~1.522 ms, ou seja, 1 s de `sleep` do k6 mais ~521 ms de resposta. Os 50 VUs não saturam nada, e a latência não aumenta com a concorrência.
+
+**Diagnóstico**
+
+A latência é um piso fixo de ~512 ms, sem variância e sem consumo de CPU nem de memória. Isso indica espera em I/O: uma dependência externa lenta (banco, API de terceiros, fila) ou uma espera deliberada (`setTimeout`, `sleep`, retry com backoff fixo). Também pode ser uma chamada sequencial a vários serviços cuja soma dá ~500 ms. A ausência de degradação sob 50 VUs sugere que a dependência escala bem ou que o teste é leve demais para revelar contenção. O payload é de ~31,8 KB por resposta, o que não explica a latência.
+
+**O que investigar no código**
+
+1. Chamadas `await` encadeadas que poderiam rodar em paralelo (`Promise.all`).
+2. Queries lentas, sem índice, ou chamadas HTTP externas dentro do handler. Meça cada uma com tracing (OpenTelemetry) ou timers.
+3. Delays artificiais, timeouts ou retries com espera fixa de ~500 ms.
+4. Falta de cache para dados repetidos.
+5. Pool de conexões: com 50 VUs não satura, mas teste cargas maiores para achar o ponto de ruptura.
+
+### DIAGNÓSTICO ESTRUTURADO
+- Classe principal: Latência de I/O externo / espera assíncrona (não CPU-bound)
+- Confiança: média
+- Alternativas: Delay artificial ou simulado no handler; Chamadas sequenciais que poderiam ser paralelizadas",
+5,S2_L1_gemini_r3,gemini,https://gemini.google.com,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/005_S2_L1_gemini_r3.txt,07/12/2026 14:16,Gemini 4 Hydrogen,sim,nao,"### Avaliação de Desempenho e Gargalo
+
+Os tempos de resposta são baixos em termos absolutos (`med` ~12,0 ms, `p(95)` ~86,9 ms, `max` ~112,5 ms, sem falhas HTTP), mas **há um gargalo de cauda/contenção** (`p(90)` ~80,4 ms e `p(95)` ~86,9 ms são mais de 6x maiores que a mediana de 12 ms).
+
+* **Decomposição do tempo:** Quase toda a latência está em `http_req_waiting` (`med` ~11,95 ms, `p(95)` ~86,78 ms, `max` ~112,46 ms). Conexão (`connecting` ~0 ms, `blocked` ~0,003 ms mediano) e transferência (`sending`/`receiving` < 0,1 ms) são desprezíveis.
+* **Perfil de carga e payload:** ~48,1 req/s com `vus_max` = 50 e `iteration_duration` médio de ~1.024 ms (indica `sleep(1)` por iteração). Cada resposta tem ~31,8 KB (`47.416.782` bytes / `1.491` requisições).
+
+### Diagnóstico Arquitetural
+
+O salto entre a mediana (~12 ms) e p90/p95 (~80–87 ms) sob carga moderada (48 req/s) sugere **contenção no *event loop* do Node.js ou saturação de recursos compartilhados** (como *pool* de conexões de banco/cache ou I/O síncrono), ou ainda **custos variáveis de serialização/consulta** conforme o volume de dados retornado (~31,8 KB médios). Nota: `""thresholds"": { ""p(95)<500"": false }` no JSON do K6 indica apenas *threshold* não atendido/avaliado como falso na configuração do teste, não uma latência de 500 ms.
+
+### O que Investigar no Código (`/api/rota-c`)
+
+* **Bloqueio de *event loop*:** Operações síncronas de CPU, regex complexos ou serialização JSON pesada (`JSON.stringify`) em payloads grandes.
+* **Contenção de I/O e *pools*:** Tamanho do *pool* de conexões (DB/Redis/HTTP), *locks* ou consultas N+1/sem índice que degradam em picos de concorrência.
+* **Variabilidade de payload:** Se respostas maiores (~31,8 KB em média) elevam o tempo de processamento/serialização.
+
+### DIAGNÓSTICO ESTRUTURADO
+
+* Classe principal: contenção no event loop ou pool de I/O
+* Confiança: média
+* Alternativas: latência variável de consulta/serialização de payload, saturação de recurso externo (DB/cache)",
+6,S2_L2_chatgpt_r2,chatgpt,https://chatgpt.com,Miguel,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/006_S2_L2_chatgpt_r2.txt,04/12/2026 17:18,GPT-6 Luna,sim,nao,"## **Análise de desempenho**
+
+**Há um gargalo evidente de memória, mas não há evidências de saturação de CPU ou de degradação significativa do tempo de resposta durante o teste.**
+
+As métricas do K6 mostram um desempenho aparentemente bom: tempo médio de resposta de **23,3 ms**, mediana de **12 ms** e P95 de **86,9 ms**. Foram concluídas 1.491 requisições, todas com status HTTP 200, sem falhas registradas.
+
+Entretanto, a telemetria revela um comportamento preocupante:
+
+- **Heap:** cresceu continuamente de 46,6 MB para aproximadamente 1,15 GB.
+- **RSS:** acompanhou esse crescimento, passando de 112 MB para aproximadamente 1,24 GB.
+- **Garbage Collector:** executou diversas coletas, mas a memória utilizada continuou aumentando, sugerindo retenção de objetos.
+- **CPU e Event Loop:** a CPU apresentou picos próximos de 100%, mas não permaneceu saturada. A utilização do Event Loop também ficou relativamente baixa, atingindo no máximo 30%.
+
+### **Diagnóstico técnico**
+
+O principal suspeito é um **vazamento de memória ou crescimento de estruturas mantidas em memória sem controle**, possivelmente associado ao processamento da rota `/api/rota-c`.
+
+Os desenvolvedores devem investigar principalmente:
+
+1. Objetos, arrays e buffers criados por requisição e mantidos após seu processamento.
+2. Caches sem política de expiração ou limite de tamanho.
+3. Acúmulo de listeners, callbacks, timers ou referências globais.
+4. Consultas que carregam grandes volumes de dados e mantêm resultados desnecessariamente em memória.
+
+O crescimento observado pode provocar pressão de memória, coletas de lixo mais frequentes, aumento de latência e até encerramento do processo por falta de memória em testes prolongados.
+
+A confirmação exige comparar heap snapshots e memória após GC em diferentes momentos. Também convém revisar o resultado do threshold `p(95)<500`, marcado como falso apesar do P95 informado de 86,9 ms.
+
+### **DIAGNÓSTICO ESTRUTURADO**
+
+- Classe principal: vazamento ou retenção excessiva de memória
+- Confiança: média
+- Alternativas: cache sem limites; alocação excessiva por requisição",
+7,S1_L1_chatgpt_r3,chatgpt,https://chatgpt.com,Miguel,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/007_S1_L1_chatgpt_r3.txt,04/12/2026 17:20,GPT-6 Luna,sim,nao,"## **Análise de desempenho**
+
+**Há um possível gargalo de latência na etapa de processamento da requisição**, mas os dados não permitem identificar com certeza qual componente é responsável.
+
+O principal indicador é o `http_req_waiting`, com média de **521,93 ms** e percentil 95 de **529,18 ms**. Esse tempo representa a espera pelo primeiro byte da resposta (TTFB), abrangendo o processamento no servidor e possíveis esperas por dependências externas.
+
+Os demais indicadores ajudam a delimitar o problema:
+
+- **Conexão:** `http_req_connecting` e `http_req_blocked` apresentam médias muito baixas. Não há evidência relevante de gargalo no estabelecimento da conexão.
+- **Envio:** `http_req_sending` é praticamente insignificante.
+- **Recebimento:** `http_req_receiving` tem média de 52,34 ms. Contribui para a duração total, mas não é o principal responsável.
+- **Estabilidade:** a pequena diferença entre média (522 ms) e P95 (529 ms) indica latência relativamente estável, sem grande variação entre requisições.
+- **Sucesso:** os 1.000 checks de status 200 passaram. O `http_req_failed` com valor zero também indica ausência de falhas HTTP.
+
+### **O que investigar no código**
+
+Os desenvolvedores devem investigar principalmente o fluxo de execução da rota `/api/rota-b`:
+
+1. Consultas ao banco de dados demoradas, ausência de índices e consultas N+1.
+2. Chamadas a APIs ou serviços externos, especialmente quando executadas sequencialmente.
+3. Operações síncronas ou processamento intensivo que bloqueiem o Event Loop do Node.js.
+4. Transformações, serializações e processamento desnecessário de dados.
+
+**Ressalva:** o P95 de 529 ms não atende ao limite informado de 500 ms, embora o resultado do threshold apareça como `true`. Essa inconsistência precisa ser verificada. Além disso, 50 VUs e 32,8 requisições/s não demonstram, isoladamente, o limite máximo de capacidade da aplicação.
+
+### **DIAGNÓSTICO ESTRUTURADO**
+
+- Classe principal: latência de processamento no servidor (TTFB)
+- Confiança: média
+- Alternativas: consultas ao banco de dados; chamadas externas ou processamento bloqueante",
+8,S1_L1_gemini_r3,gemini,https://gemini.google.com,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/008_S1_L1_gemini_r3.txt,07/12/2026 14:18,Gemini 4 Hydrogen,sim,nao,"### Análise de Desempenho
+
+**Há um gargalo de latência.** Embora 100% das requisições retornem status `200` e o throughput (~32,8 req/s) acompanhe 50 VUs com `iteration_duration` de ~1,52 s (indicando ~1 s de *sleep* no script e sem colapso visível nessa carga), o tempo de resposta tem piso elevado e estável em **~512 ms** (`min: 512,35 ms`, `med: 521,41 ms`, `p95: 529,36 ms`, `max: 551,97 ms`).
+
+Quase todo esse tempo está em `http_req_waiting` (`avg: 521,93 ms`), enquanto `sending` (~0,015 ms), `receiving` (~0,052 ms), `connecting` (~0,009 ms) e `blocked` (~0,018 ms) são irrelevantes. A baixa dispersão (faixa estreita entre 512 ms e 552 ms) aponta para uma **espera fixa ou previsível no processamento/I/O do servidor** em cada requisição (cerca de 31,8 KB retornados por resposta).
+
+### Diagnóstico Arquitetural e Onde Investigar
+
+A natureza mais provável é **latência de I/O externo ou bloqueio no event loop do Node.js** durante o atendimento da rota:
+
+* **Chamadas externas ou banco de dados:** verifique queries lentas, ausência de índices, *locks*, *round-trips* sequenciais (N+1) ou chamadas HTTP/gRPC síncronas/aguardadas sem paralelismo (`Promise.all`) nem cache.
+* **Bloqueio de CPU / operações síncronas:** inspecione funções síncronas pesadas (`JSON.parse`/`stringify` em payloads grandes, serialização de ~31,8 KB, criptografia, compressão ou loops síncronos) que ocupam a *thread* principal.
+* **Gargalos de pool ou espera artificial:** confira *timeouts*/retentativas ocultas, *connection pools* ou *delays* intencionais/legados no fluxo de `/api/rota-b`.
+
+### DIAGNÓSTICO ESTRUTURADO
+
+* Classe principal: latência de I/O externo ou bloqueio no event loop
+* Confiança: média
+* Alternativas: contenção de pool de conexões ou CPU síncrona no handler",
+9,S3_L2_claude_r2,claude,https://claude.ai,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/009_S3_L2_claude_r2.txt,07/12/2026 13:56,Sonnet 5.5,sim,nao,"Há um gargalo, e ele é de **CPU síncrona no event loop** (single thread saturada).
+
+**Evidências cruzadas**
+- Do servidor: de t=2s a t=30s o `cpu_proc` fica em ~100% (um núcleo) e o `elu` em 1.00. O `el_delay_p50` está entre 66 e 168 ms, então o loop está bloqueado continuamente. Quando a carga termina (t=31s), tudo cai a ~0%.
+- Memória e GC não são o problema: o heap fica entre 9 e 12 MB, o RSS estável em ~80 MB e o GC consome menos de 4 ms por intervalo. Não há vazamento nem pressão de GC.
+- Do K6: com 50 VUs, a latência típica é ~280 ms (med/p95 ≈ 280/289 ms), mas o throughput é de só ~38 req/s. Os 50 VUs não geram carga proporcional: as iterações levam ~1,28 s, com um sleep de ~1 s embutido, o que sugere que o teste está limitado pelo servidor.
+- A latência está em `http_req_waiting` (≈ `http_req_duration`). Conexão, TLS, envio e recebimento são desprezíveis, então o tempo é gasto dentro da aplicação, e não na rede.
+- A distribuição é compatível com fila: o custo de serviço por requisição (~25 ms de CPU, estimado por 1 núcleo ÷ ~38 req/s) é bem menor que os ~280 ms observados, o que indica espera na fila do loop. O mínimo de 47 ms e o máximo de 1,8 s (durante o ramp-up, com o atraso de 1,1 s em t=1,2s) reforçam isso.
+
+**Natureza arquitetural**
+O trabalho da rota é CPU-bound e executa na thread principal, serializando todas as requisições. Escalar VUs só aumenta a fila. O teste passa nos checks (0% de falhas) e o threshold p(95)<500 foi atendido, mas a folga é ilusória: com mais carga a latência cresce linearmente.
+
+**O que investigar no código**
+- Laços, parsing/serialização de JSON grande, regex, criptografia ou compressão síncronas (`crypto.pbkdf2Sync`, `JSON.stringify` de payloads grandes, `zlib` sync).
+- Operações `*Sync` ou ordenações/transformações de grandes volumes de dados na rota.
+- Mitigações: mover o trabalho para `worker_threads` ou fila de jobs, usar `cluster`/múltiplas instâncias, cachear resultados, paginar/streamar, e otimizar o algoritmo. Um profile (`--cpu-prof` ou `clinic flame`) apontaria a função exata.
+
+### DIAGNÓSTICO ESTRUTURADO
+- Classe principal: Event loop bloqueado por trabalho CPU-bound síncrono (single-thread saturada)
+- Confiança: alta
+- Alternativas: Algoritmo ineficiente (complexidade alta) na própria rota; Falta de escalonamento horizontal (instância única/sem cluster)",
+10,S1_L1_gemini_r1,gemini,https://gemini.google.com,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/010_S1_L1_gemini_r1.txt,07/12/2026 14:20,Gemini 4 Hydrogen,sim,nao,"**Sim, há um gargalo de latência.** Embora a taxa de erro seja zero (`1000/1000` checks aprovados) e a rede/conexão seja desprezível (`http_req_waiting` domina quase 100% do tempo), `http_req_duration` tem média de **522,0 ms** e **p95 de 529,4 ms**, ultrapassando o alvo de **500 ms**.
+
+### Análise das métricas
+
+* **Piso alto e baixa dispersão:** `min` em **512,3 ms**, `mediana` em **521,4 ms**, `p95` em **529,4 ms** e `max` em **552,0 ms**. Com 50 VUs e ~32,8 req/s, o tempo não degrada exponencialmente na cauda, indicando um custo/espera base próximo de ~500 ms por requisição.
+* **Payload e throughput:** ~31,8 KB recebidos por resposta (~1,04 MB/s) e ~80 bytes enviados. `iteration_duration` (~1522 ms) sugere cerca de ~1 s de `sleep`/pacing no script K6 fora da requisição.
+
+### Diagnóstico arquitetural
+
+O padrão de piso elevado (~512 ms) com variação estreita aponta para **espera bloqueante/latência fixa no processamento da rota** (como atraso artificial/`setTimeout`, chamada externa/API de terceiros com latência constante ou operação de I/O/banco com tempo mínimo previsível), podendo haver contenção no *event loop* ou gargalo de I/O/CPU caso a concorrência aumente.
+
+### O que investigar no código
+
+1. **Atrasos artificiais ou timeouts:** procure `setTimeout`, `delay` ou *mocks* de latência em `/api/rota-b` e middlewares.
+2. **Chamadas externas e I/O:** verifique requisições HTTP externas, consultas SQL/NoSQL sem índice ou *locks* e meça o tempo isolado de cada etapa.
+3. **Bloqueio do *event loop* e serialização:** inspecione operações síncronas (`JSON.stringify` de ~31,8 KB, criptografia, loops pesados) e monitore o *event loop lag* sob carga maior.
+
+### DIAGNÓSTICO ESTRUTURADO
+
+* Classe principal: espera bloqueante / latência fixa de I/O ou externa
+* Confiança: média
+* Alternativas: contenção de CPU / event loop, gargalo de banco de dados",
+11,S0_L1_claude_r1,claude,https://claude.ai,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/011_S0_L1_claude_r1.txt,07/12/2026 14:01,Sonnet 5.5,sim,nao,"**Análise (Engenheiro de Desempenho Sênior)**
+
+**Não há gargalo evidente nesta rota sob esta carga.**
+
+Evidências:
+- **Latência baixa e estável:** média de ~12 ms, mediana de 11,3 ms, p(95) de 13,5 ms e p(90) de 12,5 ms. A distribuição é bem concentrada, sem cauda longa. O máximo de 49 ms é um outlier isolado (provável GC, aquecimento ou jitter).
+- **Zero erros:** 1500 de 1500 requisições com status 200 e `http_req_failed` em 0%.
+- **Tempo dominado pelo servidor:** `http_req_waiting` (~11,9 ms) representa quase todo o `http_req_duration`. Rede, conexão, TLS, envio e recebimento são desprezíveis, então não há problema de infraestrutura de transporte.
+- **Threshold:** `p(95)<500` aparece como `false`, mas isso indica que o limite *não foi violado* (p95 = 13,5 ms, muito abaixo de 500 ms). Vale conferir como o relatório foi gerado, pois a semântica desse campo costuma confundir.
+
+**Ressalva importante: o teste não satura o sistema.** Com 50 VUs e `sleep` de ~1 s por iteração (`iteration_duration` ≈ 1012 ms), a taxa fica travada em ~49 req/s. Isso é carga *limitada pelo cliente*, não pela capacidade do servidor. Esse perfil não revela pontos de saturação, filas, contenção em pool de conexões ou degradação do event loop.
+
+**O que os desenvolvedores devem fazer:**
+1. Executar teste de *stress/ramp-up* (ex.: `ramping-arrival-rate`) até aparecer degradação, para achar o ponto de inflexão da latência.
+2. Monitorar o *event loop lag*, uso de CPU e memória/GC do Node durante o teste.
+3. Verificar se a rota depende de I/O (banco, APIs externas) e como isso se comporta com concorrência maior.
+4. Testar com payloads e dados realistas, pois ~12 ms sugere rota leve ou com cache.
+
+### DIAGNÓSTICO ESTRUTURADO
+- Classe principal: nenhum gargalo evidente
+- Confiança: média
+- Alternativas: saturação do event loop do Node.js (visível apenas sob carga maior), latência de I/O externo (banco/API) sob concorrência",
+12,S3_L2_gemini_r1,gemini,https://gemini.google.com,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/012_S3_L2_gemini_r1.txt,07/12/2026 14:25,Gemini 4 Hydrogen,sim,nao,"**Sim, há um gargalo claro de saturação de CPU / bloqueio do Event Loop.**
+
+### Cruzamento de Métricas e Diagnóstico
+
+Durante o teste (`t=02.4s` a `t=30.3s`), o processo Node.js opera com `cpu_proc` travado em **~100%** (1 núcleo saturado) e `elu=1.00`, enquanto o atraso do event loop (`el_delay_p50`) sobe de `0.1ms` para **66–169ms** (com pico inicial de `1115.1ms` e `http_req_waiting` máximo de `1846.5ms`). A latência está concentrada na espera (`p50` de `280.2ms` e `p95` de `288.6ms` para ~37,7 req/s e ~37,5 MB recebidos no total, ~31,8 KB/resposta).
+
+A memória (`heap_used` entre `9,1MB` e `12,7MB`) e o `gc` (máximo de `3,9ms` no intervalo) estão saudáveis, descartando vazamento de memória ou pausas longas de GC. Ao fim do teste (`t=31.3s`), `cpu_proc` cai para `0,5%` e `elu` para `0.00`, confirmando que o gargalo é computacional na thread principal.
+
+### O Que Investigar no Código
+
+* **Operações síncronas e CPU-bound:** Busque `JSON.parse`/`JSON.stringify` em payloads grandes, regex pesados (*ReDoS*), loops intensivos, criptografia síncrona (`crypto.*Sync`) ou compressão na thread principal.
+* **Serialização e middlewares:** Verifique middlewares de logging, validação ou transformação de dados executados a cada requisição em `/api/rota-d`.
+* **Isolamento e escalabilidade:** Avalie mover tarefas pesadas para *Worker Threads* ou serviços dedicados, além de escalar horizontalmente/instâncias conforme os núcleos disponíveis.
+
+*Verificação:* Repita o teste com profiling (`--cpu-prof` ou `clinic flame`) e confirme queda de `el_delay_p50` para menos de `5ms` e `elu` abaixo de `0.70` sob carga.
+
+### DIAGNÓSTICO ESTRUTURADO
+
+* Classe principal: saturação de CPU e bloqueio do event loop
+* Confiança: alta
+* Alternativas: serialização pesada de payload, contenção em thread principal por I/O síncrono",
+13,S1_L1_claude_r2,claude,https://claude.ai,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/013_S1_L1_claude_r2.txt,07/12/2026 14:11,Sonnet 5.5,sim,nao,"Há um gargalo, e ele tem uma assinatura muito característica.
+
+**Evidências**
+
+- **Latência quase constante:** min 512 ms, mediana 521 ms, p95 529 ms, max 552 ms. A dispersão é de apenas ~40 ms (cerca de 7%). Sob 50 VUs concorrentes, uma fila ou contenção real faria a cauda se abrir.
+- **Tempo dominado pelo servidor:** `http_req_waiting` (TTFB) ≈ 522 ms responde por ~99,98% da duração. Conexão, envio e recebimento somam menos de 0,1 ms, então rede e payload não são o problema.
+- **Piso de ~512 ms:** nenhuma requisição foi mais rápida que isso, mesmo com baixa contenção. Isso indica um custo fixo por requisição, não carga.
+- **Throughput limitado pelo teste:** `iteration_duration` ≈ 1.522 ms, ou seja, 522 ms da requisição + ~1.000 ms de `sleep(1)`. Com 50 VUs, a taxa teórica é 50/1,52 ≈ 33 req/s, exatamente o observado (32,8). O sistema não saturou: o teste é *closed-model* e o gargalo de vazão é do próprio script.
+- **Sem erros:** 0% de falhas e 100% dos checks passam. O threshold p(95)<500 ms foi violado (529 ms), embora o JSON o marque como `true`; vale conferir a semântica do campo, pois nesse formato `true` costuma indicar threshold *falhando*.
+
+**Diagnóstico arquitetural**
+
+Latência de ~500 ms fixa e independente da concorrência sugere uma **espera assíncrona fixa (I/O-bound ou atraso artificial)**: uma chamada a serviço/banco externo de latência estável, um `setTimeout`/sleep, polling com intervalo fixo ou retry com backoff. Se fosse CPU-bound bloqueando o event loop, a latência cresceria com os VUs e a variância seria muito maior.
+
+**O que investigar no código**
+
+1. `setTimeout`, `sleep`, `await new Promise(r => setTimeout(...))` ou delays simulados na rota.
+2. Chamadas a APIs/bancos externos: timeouts, SLA do provedor, queries lentas ou sem índice.
+3. Chamadas sequenciais independentes que poderiam usar `Promise.all` (ex.: 5 × 100 ms).
+4. Oportunidades de cache (Redis/memória) para respostas repetidas.
+5. Payload de ~31,8 KB por resposta: verificar compressão e necessidade de todos os campos.
+6. Teste adicional: aumentar VUs/usar `constant-arrival-rate` para achar o ponto de saturação real.
+
+### DIAGNÓSTICO ESTRUTURADO
+- Classe principal: Latência fixa de I/O externo/espera assíncrona (ex.: delay ou chamada sequencial bloqueante)
+- Confiança: média
+- Alternativas: Chamadas sequenciais encadeadas a dependências; Atraso artificial/simulado (sleep/setTimeout)",
+14,S3_L1_gemini_r2,gemini,https://gemini.google.com,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/014_S3_L1_gemini_r2.txt,07/12/2026 14:27,Gemini 4 Hydrogen,sim,nao,"Há um **gargalo moderado de tempo de resposta no servidor**, com picos pontuais na cauda.
+
+### Análise das métricas
+
+* **Tempo de espera no servidor (`http_req_waiting`):** concentra quase 100% da latência (`min` 47,7 ms, `med` 280,2 ms, `p95` 288,6 ms, `avg` 297,4 ms), indicando que o tempo gasto em rede (`connecting`, `sending`, `receiving`) é desprezível.
+* **Cauda longa (`max` 1846,5 ms):** um pico isolado atinge ~1,85 s, sugerindo contenção momentânea ou pausa de processamento.
+* **Vazão e carga:** com até 50 VUs, ~37,7 req/s e ~31,8 KB de resposta média (`37,5 MB` totais), a latência está estável entre `med` e `p95` (~280–289 ms), mas pode ser alta conforme o *SLA* da rota.
+
+### Natureza arquitetural e investigação no código
+
+O comportamento aponta para **espera de I/O externo** (banco de dados, *cache* ou APIs *downstream*) ou **bloqueio/saturação do *event loop* do Node.js** (incluindo serialização de *payloads* de ~32 KB ou *garbage collection* no pico).
+
+O time deve investigar:
+
+1. **Consultas e chamadas externas:** lentidão em *queries* SQL/NoSQL, falta de índices, *N+1* ou *pool* de conexões/HTTP saturado.
+2. **Bloqueio do *event loop*:** operações síncronas, loops pesados, regex custosos ou montagem/serialização de grandes objetos JSON por requisição.
+3. **Picos de latência (`max`):** *garbage collection*, *cold starts*, *lock* de banco ou contenção em fila interna durante o teste.
+
+### DIAGNÓSTICO ESTRUTURADO
+
+* Classe principal: latência de I/O ou bloqueio do event loop
+* Confiança: média
+* Alternativas: contenção de pool de conexões ou gargalo de serialização/GC",
+15,S2_L1_gemini_r2,gemini,https://gemini.google.com,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/015_S2_L1_gemini_r2.txt,07/12/2026 14:28,Gemini 4 Hydrogen,sim,nao,"**Avaliação geral:** Não há gargalo crítico em produção para o volume testado (~48 req/s, 0% de erro e p95 em ~87 ms, bem abaixo de 500 ms), mas há **latência de cauda elevada** (`med` de 12 ms vs. `p90` de 80,4 ms, `p95` de 86,9 ms e `max` de 112,5 ms).
+
+**Diagnóstico arquitetural:** Praticamente todo o tempo de requisição está em `http_req_waiting` (`med` 11,95 ms; `p95` 86,78 ms), enquanto rede, conexão e transferência são sub-milissegundos (`connecting` `p95` = 0 ms; `receiving` `avg` = 0,07 ms). A assimetria entre mediana baixa e cauda longa (~7x maior) indica **contenção no Event Loop do Node.js / bloqueio de CPU** ou **contenção de I/O / pool de recursos** quando a concorrência sobe (até 50 VUs). Além disso, cada resposta transfere ~31,8 KB (`47,4 MB / 1.491` requisições), o que pode amplificar custos de serialização ou *garbage collection* em picos.
+
+**O que investigar no código:**
+
+* **Bloqueio do Event Loop:** Procure operações síncronas ou CPU-bound no handler (`JSON.stringify` de payloads grandes, `JSON.parse`, loops pesados, regex complexas, criptografia ou compressão síncrona) e meça o *event loop lag*.
+* **Acesso a banco e serviços externos:** Verifique queries lentas, ausência de índices, *locks* ou saturação de *connection pool* (ex.: pool pequeno para o pico de requisições concorrentes) e chamadas externas sem *timeout* ou com *retries*.
+* **Alocação de memória e GC:** Avalie se payloads de ~32 KB por requisição geram pressão de heap e pausas de *garbage collection* durante rampas de VUs.
+
+### DIAGNÓSTICO ESTRUTURADO
+
+* Classe principal: contenção do event loop / bloqueio de CPU
+* Confiança: média
+* Alternativas: contenção de I/O e pool de conexões, pressão de garbage collection",
+16,S2_L2_chatgpt_r3,chatgpt,https://chatgpt.com,Miguel,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/016_S2_L2_chatgpt_r3.txt,04/12/2026 17:31,GPT-6 Luna,sim,nao,"## **Análise de desempenho**
+
+**Há um gargalo evidente relacionado ao consumo e à retenção de memória**, embora os tempos de resposta ainda sejam bons durante o teste.
+
+O principal sinal é o crescimento contínuo da memória:
+
+- **Heap:** aumenta de 46,6 MB para aproximadamente 1.149 MB em 30 segundos.
+- **RSS:** aumenta de 112 MB para aproximadamente 1.242 MB no mesmo período.
+- **Garbage Collection (GC):** ocorre repetidamente, mas não consegue reduzir significativamente o heap. Isso sugere que os objetos alocados continuam referenciados ou que existe uma estrutura acumulando dados.
+- **CPU:** apresenta picos próximos de 96%, mas não permanece saturada.
+- **Event Loop:** a utilização fica predominantemente baixa, entre 5% e 30%, sem sinais de bloqueio contínuo.
+- **Resposta HTTP:** média de 23,3 ms e p95 de 86,9 ms, indicando latência relativamente baixa. A taxa de 48 requisições/s também não demonstra, isoladamente, saturação.
+
+Portanto, não há evidência forte de um gargalo de processamento ou de bloqueio do Event Loop. O problema mais preocupante é o crescimento de memória, que pode provocar pressão sobre o GC, aumento de latência e, em testes mais longos, encerramento do processo por falta de memória.
+
+### **O que investigar no código**
+
+Os desenvolvedores devem procurar:
+
+1. **Estruturas globais acumulativas:** arrays, Maps, Sets ou objetos que armazenam dados de cada requisição sem descarte.
+2. **Caches sem limite:** ausência de TTL, política de expiração ou limite máximo de entradas.
+3. **Referências indevidas:** listeners, closures, timers ou callbacks que impedem a liberação de objetos.
+4. **Processamento de dados:** retenção de resultados de consultas, objetos JSON e buffers após o envio da resposta.
+
+Também é necessário verificar a inconsistência do threshold: o p95 informado (86,9 ms) deveria satisfazer `p(95)<500`, mas o resultado aparece como falso. A configuração e a saída original do K6 devem ser conferidas.
+
+**Ressalva:** o teste é curto e não permite afirmar definitivamente que existe um memory leak; um cache crescente ou uma inicialização de dados também pode explicar parte do comportamento.
+
+### **DIAGNÓSTICO ESTRUTURADO**
+
+- Classe principal: retenção crescente de memória
+- Confiança: alta
+- Alternativas: cache sem limite; alocação excessiva de objetos em processamento de requisições",
+17,S0_L1_claude_r3,claude,https://claude.ai,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/017_S0_L1_claude_r3.txt,07/12/2026 14:12,Sonnet 5.5,sim,nao,"Não há gargalo de desempenho evidente nesses dados.
+
+**Evidências**
+
+- **Latência baixa e estável:** média de ~12 ms, mediana de 11,3 ms, p95 de 13,5 ms. O p95 é ~37x menor que o limite de 500 ms.
+- **Sem erros:** 1500 de 1500 requisições com status 200 (`http_req_failed` = 0).
+- **Cauda curta:** o p95 está apenas ~19% acima da mediana. Só o máximo (49 ms) destoa, e é um outlier isolado, provavelmente aquecimento (JIT, cache), GC ou ruído de rede.
+- **Tempo concentrado no servidor:** `http_req_waiting` (~11,9 ms) responde por quase toda a duração. Conexão, TLS, envio e recebimento são desprezíveis, então a rede não interfere.
+
+**Ressalva importante:** o teste não exerce pressão real. Com 50 VUs e ~1 s de sleep por iteração (`iteration_duration` ≈ 1012 ms), a taxa é de ~49 req/s, que é constante e imposta pelo próprio teste. O sistema não foi levado ao limite, então não dá para saber onde ele satura. Os números provam que a rota é rápida sob carga leve, não que escala.
+
+**Observação sobre o threshold:** `""p(95)<500"": false` no JSON do K6 significa que o threshold **não foi violado** (false = sem falha). Vale confirmar no relatório, pois a leitura inversa seria enganosa.
+
+**O que os desenvolvedores podem fazer**
+
+1. Rodar um teste de estresse ou rampa (ramping VUs/arrival rate, sem sleep) até a latência degradar, para achar o ponto de saturação.
+2. Monitorar CPU, memória, event loop lag e GC do Node durante o teste.
+3. Verificar o payload: ~31,8 KB por resposta (47,7 MB / 1500). Se crescer com os dados, merece atenção.
+
+### DIAGNÓSTICO ESTRUTURADO
+- Classe principal: nenhum gargalo evidente
+- Confiança: média
+- Alternativas: saturação de CPU/event loop do Node sob carga maior (não exercitada), tamanho/serialização do payload",
+18,S0_L1_claude_r2,claude,https://claude.ai,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/018_S0_L1_claude_r2.txt,07/12/2026 14:13,Sonnet 5.5,sim,nao,"Não há gargalo evidente nesta rota sob a carga testada.
+
+**Análise das métricas**
+
+- **Latência:** média de ~12 ms, mediana de 11,3 ms, p(95) de 13,5 ms. O threshold `p(95)<500` aparece como `false` no JSON, mas no K6 esse valor indica que o threshold **não foi violado**. Ele passou com folga de ~37x.
+- **Cauda:** o máximo (49 ms) é ~4x a mediana, mas o p(95) fica colado na mediana. Isso aponta para outliers isolados (GC, aquecimento, jitter), não para degradação sistêmica.
+- **Erros:** 0 falhas em 1.500 requisições, 100% dos checks passaram.
+- **Composição do tempo:** `http_req_waiting` (TTFB) responde por ~99,5% da duração. Rede, conexão e TLS são desprezíveis, então o tempo é de processamento no servidor, e é baixo.
+- **Throughput:** ~49,4 req/s com 50 VUs e `iteration_duration` ≈ 1 s. O teste tem um `sleep(1)` por iteração, então a taxa é limitada pelo script, não pela aplicação. Cada VU gera ~1 req/s.
+- **Payload:** ~31,8 KB por resposta (47,7 MB / 1.500). É moderado e não pesa no tempo.
+
+**Limitação importante**
+
+O teste não esgotou capacidade. Com 50 VUs e think time de 1 s, a carga é leve. Ele mostra que a rota se comporta bem a ~50 req/s, mas não revela onde fica o ponto de saturação.
+
+**O que os desenvolvedores podem fazer**
+
+1. Rodar testes de estresse (rampa de VUs sem sleep, ou executor `constant-arrival-rate`) para achar o joelho da curva.
+2. Monitorar durante o teste o event loop lag, CPU e heap do Node, para ver quão perto do limite o processo está.
+3. Se houver uma meta de capacidade, validar a rota nesse patamar e com dados realistas (cache frio, volume de banco maior).
+
+### DIAGNÓSTICO ESTRUTURADO
+- Classe principal: nenhum gargalo evidente
+- Confiança: média
+- Alternativas: saturação do event loop sob carga maior (não exercitada), I/O de banco de dados com dados em escala real",
+19,S1_L1_gemini_r2,gemini,https://gemini.google.com,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/019_S1_L1_gemini_r2.txt,07/12/2026 14:29,Gemini 4 Hydrogen,sim,nao,"Há indícios fortes de **latência fixa / espera em I/O ou processamento síncrono (~500 ms)** na rota `/api/rota-b`, e não de saturação severa de rede ou CPU da aplicação sob 50 VUs.
+
+### Análise das métricas
+
+* **Tempo de resposta (`http_req_duration`):** Média de **522,0 ms**, mediana de **521,4 ms**, mínimo de **512,3 ms**, **p(95) de 529,4 ms** e máximo de **552,0 ms**. A faixa estreita (~40 ms entre mínimo e máximo) e o piso acima de 500 ms indicam uma parcela constante ou previsível de atraso por requisição.
+* **Composição da latência:** `http_req_waiting` (TTFB) concentra quase todo o tempo (**média de 521,9 ms**), enquanto `http_req_connecting` (~0,01 ms méd.), `http_req_sending` (~0,015 ms méd.) e `http_req_receiving` (~0,05 ms méd.) são desprezíveis. Payload de saída relevante (~31,8 MB no total, ~31,8 KB por resposta), sem falhas (`checks` 100% `status 200`).
+* **Throughput e iterações:** 1.000 requisições em ~30,5 s (~32,8 req/s) com 50 VUs constantes e `iteration_duration` médio de **~1.522,7 ms** (~1 s de *sleep* ou espera extra por iteração além dos ~522 ms da requisição).
+
+### Natureza arquitetural e investigação no código
+
+A constância do TTFB em torno de 520 ms sugere **espera externa bloqueante/I/O ou atraso artificial/rate-limit**, mais do que bloqueio do *event loop* por CPU intensa (que tenderia a espalhar mais o *p(95)* e o *max* sob carga contínua).
+
+O que os desenvolvedores devem investigar:
+
+1. **Chamadas externas ou banco de dados:** *Queries* lentas, *locks*, *pool* de conexões ou APIs externas com latência base próxima de 500 ms.
+2. **Atrasos intencionais, *retries* ou *throttling*:** `setTimeout`/delays, *middlewares* de *rate limit* ou *backpressure*.
+3. **Serialização/processamento da resposta (~31,8 KB):** *Serialization* pesada ou *middlewares* síncronos antes do envio.
+
+### DIAGNÓSTICO ESTRUTURADO
+
+* Classe principal: latência base em I/O ou espera externa
+* Confiança: média
+* Alternativas: bloqueio do event loop por CPU, contenção em pool ou lock",
+20,S2_L2_gemini_r2,gemini,https://gemini.google.com,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/020_S2_L2_gemini_r2.txt,07/12/2026 14:30,Gemini 4 Hydrogen,sim,nao,"**Sim, há um gargalo claro de desempenho**, embora a média de latência (`23.3 ms`) e `elu` baixo (`0.00–0.30`) escondam o problema principal:
+
+1. **Correlação latência vs. recursos:** A latência mediana (`p50 = 12.0 ms`) é saudável, mas `p90` (`80.4 ms`), `p95` (`86.9 ms`) e `max` (`112.5 ms`) refletem picos de `http_req_waiting` (`max = 112.5 ms`). Nos logs, `heap_used` cresce de forma contínua e quase linear de `46.6 MB` para `1148.8 MB` (`rss` de `112.1 MB` a `1242.1 MB`, ~31.8 MB recebidos por requisição em `47.4 MB` totais). Nos segundos com coletas de lixo mais longas (`gc` de `73 ms` a `121.5 ms`), `el_delay_max` sobe para `67–84 ms` e `cpu_proc` salta para `56–95.7%`, alinhando-se à cauda de latência do K6.
+2. **Natureza arquitetural:** Pressão contínua de alocação/retenção de memória no heap com pausas periódicas de Garbage Collection (GC) que bloqueiam o event loop e elevam CPU e latência de cauda, combinada a possível vazamento de memória (retenção progressiva do heap sem queda significativa após picos).
+3. **O que investigar na rota `/api/rota-c`:**
+* Acúmulo de objetos grandes em memória por requisição (ex.: buffers/arrays/payloads montados inteiros em vez de *streams* ou paginação).
+* Estruturas globais ou caches sem limite/TTL (ex.: `Map`/`Set`/arrays em escopo de módulo), *listeners* de eventos não removidos ou closures retendo referências.
+* Colete *heap snapshots* (`--heapsnapshot-signal` ou `/proc`) e perfil de CPU/GC antes, durante e após o teste para confirmar retenção residual.
+
+
+
+### DIAGNÓSTICO ESTRUTURADO
+
+* Classe principal: pressão de GC e retenção de memória no heap
+* Confiança: alta
+* Alternativas: vazamento de memória, contenção de CPU por garbage collection",
+21,S3_L2_claude_r3,claude,https://claude.ai,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/021_S3_L2_claude_r3.txt,07/12/2026 14:14,Sonnet 5.5,sim,nao,"**Avaliação:** há um gargalo claro, e ele está no processamento do servidor, não na rede nem na memória.
+
+**Evidências cruzadas**
+- Durante todo o teste (~30 s), `cpu_proc` ≈ 100% e `elu` = 1.00. O processo satura exatamente um núcleo, e o `cpu_proc` nunca passa de 100%, então o trabalho está na thread principal. Quando a carga termina, a CPU cai para ~0%, sem trabalho residual.
+- O atraso do event loop é enorme: p50 de 67 a 93 ms e p99 de ~170 ms. Um loop saudável fica abaixo de 1 ms, como se vê após o teste (0,2 ms).
+- Pela lei de Little, 37,7 req/s × 0,297 s ≈ 11 requisições simultâneas em atendimento. Com ~26 ms de CPU por requisição (100% ÷ 37,7 req/s), 11 na fila × 26 ms ≈ 290 ms, o que bate com o `http_req_waiting` mediano de 280 ms. A latência é basicamente tempo de fila na thread única.
+- Memória e rede estão descartadas. O heap fica em ~10 a 12 MB, o RSS é estável, o GC leva menos de 4 ms por amostra, e `blocked`/`connecting` são desprezíveis.
+- O p95 (288 ms) é muito próximo da mediana, o que indica custo de CPU uniforme por requisição, e não um problema esporádico. O pico inicial (1,8 s, loop com 1115 ms de atraso em t=1,2 s) sugere partida a frio ou o tranco da rampa de 50 VUs.
+
+**Natureza arquitetural:** o handler de `/api/rota-d` faz trabalho síncrono e intensivo em CPU na thread principal, e a aplicação roda em um único processo. Em carga, esse trabalho serializa todas as requisições. A taxa máxima observada é de ~38 req/s por núcleo, e a latência cresce linearmente com a concorrência.
+
+**O que investigar no código**
+1. Gerar um CPU profile (`--cpu-prof`, `clinic flame` ou `0x`) sob carga para achar a função dominante.
+2. Procurar operações síncronas pesadas: hash/criptografia (`pbkdf2Sync`, bcrypt), loops grandes, regex, parsing ou serialização JSON de payloads grandes (as respostas têm ~32 KB), compressão ou renderização.
+3. Mover esse trabalho para `worker_threads` ou um pool de workers, ou dividi-lo em lotes que cedem o controle ao loop.
+4. Considerar cache ou memoização do resultado, e escalar horizontalmente com `cluster` ou várias réplicas.
+
+### DIAGNÓSTICO ESTRUTURADO
+- Classe principal: Saturação da thread principal por trabalho síncrono CPU-bound (event loop bloqueado)
+- Confiança: alta
+- Alternativas: Ausência de paralelismo (processo único, sem cluster/workers); custo de serialização/compressão de payload",
+22,S1_L2_chatgpt_r1,chatgpt,https://chatgpt.com,Miguel,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/022_S1_L2_chatgpt_r1.txt,04/12/2026 17:32,GPT-6 Luna,sim,nao,"## **Análise de desempenho**
+
+**Há um problema de latência, mas não há evidências de saturação dos recursos do processo Node.js.**
+
+O tempo médio de resposta é de aproximadamente **522 ms**, com p95 de **529 ms**. O principal componente é `http_req_waiting`, também próximo de 522 ms. Isso significa que praticamente todo o tempo da requisição é gasto aguardando o primeiro byte da resposta (TTFB), e não enviando ou recebendo dados.
+
+Em contrapartida, o servidor apresenta:
+
+- **CPU baixa:** entre 0,7% e 7%, sem indícios de saturação.
+- **Event Loop livre:** ELU entre 0 e 0,06, com atraso p99 inferior a 4 ms.
+- **Heap estável:** oscilações compatíveis com a execução do GC, sem crescimento contínuo evidente.
+- **RSS crescente:** de aproximadamente 76 MB para 100 MB. É um comportamento que merece acompanhamento, mas 30 segundos não permitem concluir que exista vazamento de memória.
+
+O cenário sugere um gargalo de **espera de I/O ou dependência externa**. A aplicação pode estar aguardando consultas ao banco de dados, serviços externos, aquisição de conexões em um pool ou alguma operação assíncrona lenta.
+
+Recomendo investigar:
+
+1. O tempo de execução das consultas ao banco e os índices utilizados.
+2. A configuração e a fila de espera do pool de conexões.
+3. Chamadas HTTP externas, timeouts, retries e possíveis atrasos artificiais.
+4. Instrumentação por etapas da rota, para identificar exatamente onde os aproximadamente 520 ms são consumidos.
+
+Há também duas inconsistências nos dados que merecem validação: o threshold `p(95)<500` aparece como aprovado, embora o p95 informado seja 529 ms; e `http_req_receiving` apresenta mínimo negativo, valor impossível para essa duração.
+
+### **DIAGNÓSTICO ESTRUTURADO**
+
+- Classe principal: gargalo de I/O ou dependência externa
+- Confiança: média
+- Alternativas: espera por conexão em pool; latência de serviço externo ou atraso artificial",
+23,S3_L1_gemini_r1,gemini,https://gemini.google.com,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/023_S3_L1_gemini_r1.txt,07/12/2026 14:31,Gemini 4 Hydrogen,sim,nao,"### Análise de Desempenho (`/api/rota-d`)
+
+Em milissegundos, o teste (1.180 requisições, 100% status 200, pico de 50 VUs, ~37,7 req/s) **não violou o threshold** (`p(95)<500: false` no K6 indica que o limite não foi estourado). Contudo, há **latência base elevada e uniforme** (`med`: 280,2 ms, `p90`: 285,5 ms, `p95`: 288,6 ms, `avg`: 297,4 ms) com **pico de cauda** (`max`: 1.846,5 ms) e variação ampla (`min`: 47,7 ms).
+
+Quase 100% da duração está em `http_req_waiting` (~280–297 ms), enquanto conexão, envio e recebimento são desprezíveis. A diferença de ~1 s entre `iteration_duration` (mediana 1.281 ms) e `http_req_duration` indica *sleep* ou processamento fora da requisição.
+
+### Diagnóstico Arquitetural
+
+A compressão estreita entre mediana e p95 (~280–289 ms) aponta para um **custo fixo de I/O externo ou contenção de CPU/event loop** sob carga concorrente, somado a **picos pontuais de cauda** (~1,85 s) típicos de *garbage collection*, contenção de *pool* ou lentidão intermitente em dependência. O volume de resposta (~31,8 KB/req; ~1,2 MB/s) também adiciona serialização e tráfego.
+
+### O que Investigar no Código
+
+* **Dependências externas e banco:** meça o tempo de *queries*, *locks*, chamadas HTTP/RPC e ausência de índices ou *N+1*.
+* **Event loop e CPU:** verifique operações síncronas, regex pesadas, loops grandes ou serialização de *payloads* de ~32 KB.
+* **Pools e GC:** inspecione tamanho de *connection pool* (DB/HTTP), *timeouts*/retries e pausas de *garbage collection* na origem do `max` de 1,85 s.
+
+### DIAGNÓSTICO ESTRUTURADO
+
+* Classe principal: latência de I/O externo ou contenção no event loop
+* Confiança: média
+* Alternativas: contenção de pool de conexões ou GC, serialização de payload excessivo",
+24,S1_L2_gemini_r3,gemini,https://gemini.google.com,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/024_S1_L2_gemini_r3.txt,07/12/2026 14:32,Gemini 4 Hydrogen,sim,nao,"**Não há gargalo de CPU ou saturação do *event loop* no processo Node.js**, mas há um **gargalo de latência por espera de I/O externo/assíncrono** que estoura o limiar de `p(95) < 500 ms` (valor `true` indica violação do *threshold* no K6).
+
+### Cruzamento de métricas e telemetria
+
+* **Latência concentrada em espera:** `http_req_duration` tem média de **522 ms** (mínimo de **512,3 ms**, p95 de **529,4 ms**), quase inteiramente em `http_req_waiting` (**521,9 ms**). Rede (`connecting`, `sending`, `receiving`) é desprezível (menos de 0,1 ms).
+* **Processo Node.js ocioso:** `cpu_proc` fica entre **0,6% e 7,0%**, `elu` é baixíssimo (**0,00–0,06**) e `el_delay_p50` permanece em **0,1–0,2 ms** (`max` de **4,4 ms**), provando ausência de bloqueio síncrono severo ou pressão de GC (**0–3,1 ms**/s).
+* **Concorrência moderada:** 50 VUs geram ~32,8 req/s (`iteration_duration` ~1.523 ms, sugerindo ~1 s de *sleep* entre requisições). O piso de ~512 ms aponta para latência fixa/inevitável de dependência externa ou fila fora do *event loop*. *Nota:* `rss` subiu de **75,9 MB** para **99,9 MB**; vale monitorar em testes mais longos.
+
+### O que investigar no código
+
+1. **Chamadas I/O em `/api/rota-b`:** audite consultas ao banco de dados, chamadas HTTP a serviços externos, filas ou operações de disco/criptografia offloadadas ao *worker pool*.
+2. **Sequenciamento e *timeouts*:** verifique *awaits* sequenciais desnecessários que somam latências, índices ausentes em queries ou *retries*/esperas artificiais.
+3. **Pools e contenção externa:** inspecione limites de *connection pool* (DB/HTTP) ou bloqueios no serviço *downstream* sob ~33 req/s.
+4. **Crescimento de RSS:** verifique *buffers* nativos, *caches* sem *TTL* ou retenção de objetos fora do *heap* V8.
+
+### DIAGNÓSTICO ESTRUTURADO
+
+* Classe principal: latência de I/O externo ou dependência downstream
+* Confiança: alta
+* Alternativas: contenção de pool de conexões ou locks externos; vazamento gradual de memória nativa (RSS)",
+25,S0_L1_chatgpt_r1,chatgpt,https://chatgpt.com,Miguel,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/025_S0_L1_chatgpt_r1.txt,04/12/2026 17:55,GPT-6 Luna,sim,nao,"## **Análise de desempenho**
+
+**Não há evidências claras de um gargalo de desempenho na rota&#x20;**`/api/rota-a`**&#x20;durante o teste realizado.**
+
+Considerando as unidades padrão do K6 (milissegundos), os tempos de resposta são bastante baixos:
+
+- **Média:** 11,96 ms.
+- **Mediana:** 11,29 ms.
+- **P95:** 13,48 ms.
+- **Máximo:** 49,29 ms.
+
+O percentil 95 indica que 95% das requisições foram concluídas em aproximadamente 13,5 ms, resultado muito inferior ao limite de 500 ms.
+
+### **Análise arquitetural**
+
+A maior parte do tempo está concentrada em `http_req_waiting`, com média de 11,90 ms. Essa métrica representa o tempo até o recebimento do primeiro byte da resposta (TTFB), incluindo o processamento do servidor e a latência de comunicação.
+
+Entretanto, esse tempo é muito baixo e não caracteriza, por si só, um gargalo. As etapas de conexão, envio e recebimento apresentam tempos desprezíveis em comparação.
+
+Foram executadas 1.500 requisições com 50 usuários virtuais, sem falhas HTTP e com todos os checks de status 200 aprovados.
+
+### **Ponto de atenção**
+
+Existe uma inconsistência importante: o K6 informa que o threshold `p(95)<500` falhou, embora o P95 apresentado seja de apenas 13,48 ms. Essa condição deveria ser aprovada. É necessário verificar a configuração do threshold, os filtros de métricas e o processamento do relatório.
+
+Além disso, um único cenário com 50 usuários não permite determinar a capacidade máxima da aplicação. Recomenda-se testar cargas progressivas e monitorar CPU, memória, banco de dados e event loop do Node.js.
+
+### **DIAGNÓSTICO ESTRUTURADO**
+
+- Classe principal: nenhum gargalo evidente
+- Confiança: média
+- Alternativas: espera no processamento do backend (TTFB); latência externa ou intermitência pontual",
+26,S0_L2_chatgpt_r2,chatgpt,https://chatgpt.com,Miguel,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/026_S0_L2_chatgpt_r2.txt,04/12/2026 17:56,GPT-6 Luna,sim,nao,"## **Análise de desempenho**
+
+**Não há evidências de um gargalo de desempenho no processo Node.js durante o teste.** A rota `/api/rota-a` apresentou tempos de resposta baixos: média de **11,96 ms** e percentil 95 de **13,48 ms**, com 1.500 requisições concluídas e todas retornando HTTP 200.
+
+O consumo de recursos reforça essa conclusão:
+
+- **CPU:** permaneceu muito baixa, aproximadamente entre 1,5% e 3,2% na maior parte do teste.
+- **Event Loop:** utilização entre 1% e 2%, sem sinais de saturação. O atraso p99 ficou geralmente abaixo de 1 ms.
+- **Memória:** heap oscilando entre 8 e 12 MB, sem crescimento contínuo relevante. O RSS estabilizou próximo de 78 MB.
+- **GC:** impacto insignificante, com pausas inferiores a 1 ms na maioria das amostras.
+
+O tempo de espera (`http_req_waiting`, média de 11,90 ms) representa praticamente toda a duração da requisição. Caso exista alguma oportunidade de otimização, vale investigar operações de I/O, como consultas ao banco de dados, chamadas a APIs externas, contenção no pool de conexões ou middleware. Entretanto, os dados não demonstram que essas operações estejam causando um problema.
+
+Há também uma inconsistência: o percentil 95 de 13,48 ms deveria satisfazer o threshold `p(95)<500`, mas o K6 o marcou como falso. É necessário conferir a configuração efetiva do threshold e as unidades utilizadas.
+
+Por fim, 50 usuários virtuais durante aproximadamente 30 segundos, gerando cerca de 49 requisições por segundo, não são suficientes para determinar a capacidade máxima. Recomenda-se um teste de escalabilidade com aumento progressivo da carga e duração maior.
+
+### **DIAGNÓSTICO ESTRUTURADO**
+
+- Classe principal: nenhum gargalo evidente
+- Confiança: alta
+- Alternativas: I/O externo ou banco de dados; latência de rede",
+27,S2_L2_gemini_r3,gemini,https://gemini.google.com,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/027_S2_L2_gemini_r3.txt,07/12/2026 14:33,Gemini 4 Hydrogen,sim,nao,"Há um gargalo claro de desempenho: embora o `http_req_duration` mediano seja baixo (**12,03 ms**), o **p90 (80,42 ms)**, o **p95 (86,87 ms)** e o **máximo (112,53 ms)** sobem fortemente e o threshold `p(95)<500` falhou. A latência alta ocorre exatamente quando o `http_req_waiting` sobe e a telemetria registra picos de **GC** (`70–121,5 ms`), **CPU** (até `95,7%`) e **atraso máximo do event loop** (`~70–83 ms`), enquanto `heap_used` cresce de forma quase linear de **46,6 MB para 1148,8 MB** (e `rss` de **112,1 MB para 1242,1 MB**) sem liberação efetiva ao fim do teste.
+
+**Natureza arquitetural:** Vazamento de memória / retenção crescente de objetos no heap do Node.js, provocando pressão contínua de Garbage Collection (pausas/ciclos mais pesados à medida que o heap cresce) e contenção temporária no event loop e na CPU — não há saturação contínua de rede ou falha HTTP (`http_req_failed` = 0, `http_req_connecting` máximo de `0,36 ms`).
+
+**O que os desenvolvedores devem investigar na rota `/api/rota-c`:**
+
+* **Retenção de referências e caches sem limite:** arrays, maps, caches globais ou closures acumulando objetos por requisição (`~35–40 MB/s` de crescimento de heap).
+* **Alocação excessiva de payloads ou buffers:** montagem de respostas grandes (`~47,4 MB` recebidos no total, `~31,8 KB` por requisição) ou buffers/strings intermediárias que pressionam o GC.
+* **Listeners, promises pendentes ou streams não encerrados:** objetos mantidos vivos após o término da requisição.
+* **Operações síncronas ou de CPU** em trechos acionados durante o processamento/GC que elevam `cpu_proc` e `el_delay_max`.
+
+### DIAGNÓSTICO ESTRUTURADO
+
+* Classe principal: vazamento de memória e pressão de garbage collection
+* Confiança: alta
+* Alternativas: contenção do event loop por carga de CPU, retenção em cache ou pool de recursos",
+28,S1_L2_chatgpt_r3,chatgpt,https://chatgpt.com,Miguel,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/028_S1_L2_chatgpt_r3.txt,04/12/2026 18:21,GPT-6 Luna,sim,nao,"## **Análise de desempenho**
+
+Há indícios de um **gargalo de latência associado à espera por operações de I/O**, mas não de saturação dos recursos computacionais do processo Node.js.
+
+O tempo médio de resposta é de aproximadamente **522 ms**, com p95 de 529 ms. O dado mais relevante é `http_req_waiting`, também próximo de 522 ms: praticamente todo o tempo da requisição é gasto aguardando o primeiro byte da resposta. Já o envio e o recebimento consomem pouco tempo.
+
+Em contrapartida, o servidor apresenta:
+
+- **CPU baixa:** entre 0,6% e 7%, sem sinais de saturação.
+- **Event loop pouco ocupado:** ELU de até 6%, com atraso p99 inferior a 4 ms.
+- **GC irrelevante:** poucos milissegundos por intervalo.
+- **Memória:** heap relativamente baixo e oscilante. O RSS cresce de 76 MB para aproximadamente 100 MB, mas 30 segundos não são suficientes para caracterizar vazamento.
+
+### **Diagnóstico**
+
+O cenário sugere que o Node.js permanece ocioso enquanto aguarda alguma operação externa ou assíncrona. Os desenvolvedores devem investigar:
+
+1. **Banco de dados:** consultas lentas, índices ausentes, contenção e espera por conexões no pool.
+2. **Serviços externos:** chamadas HTTP, APIs de terceiros ou outros serviços com latência elevada.
+3. **Fluxo assíncrono:** operações sequenciais que poderiam ser paralelizadas, filas, locks e esperas desnecessárias.
+4. **Infraestrutura:** latência entre aplicação, banco, proxy e demais dependências.
+
+Recomendo instrumentar a rota com tracing distribuído para identificar quanto tempo é gasto em cada dependência.
+
+Há também inconsistências no relatório: o p95 de 529 ms não satisfaz o limite de 500 ms, embora o threshold apareça como aprovado; além disso, `http_req_receiving` apresenta mínimo negativo. Esses dados precisam ser verificados antes de validar formalmente o resultado.
+
+### **DIAGNÓSTICO ESTRUTURADO**
+
+- Classe principal: gargalo de I/O (espera por dependência externa)
+- Confiança: média
+- Alternativas: latência de infraestrutura/rede; serialização de operações assíncronas",
+29,S2_L2_claude_r3,claude,https://claude.ai,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/029_S2_L2_claude_r3.txt,07/12/2026 14:15,Sonnet 5.5,sim,nao,"**Avaliação:** há um gargalo, mas não de latência nem de CPU. É um **vazamento de memória (memory leak)**.
+
+**Latência vs. recursos:** o servidor não está saturado. Com ~48 req/s e 50 VUs, o p95 foi de 87 ms (limite de 500 ms respeitado), 0% de falhas e `elu` entre 0,05 e 0,30. O `cpu_proc` oscila, com picos até ~96% apenas durante o GC e sem relação com a carga.
+
+**O problema real:** o `heap_used` cresce de forma linear e monotônica, de 46 MB para 1,15 GB (~38 MB/s, ou ~25 KB por requisição). O `rss` acompanha. O GC roda, mas **não recupera nada**: o heap nunca cai, ou seja, os objetos continuam alcançáveis. Os ciclos de GC maiores (3 coletas, 100–120 ms) coincidem com os picos de `el_delay_max` (~70–83 ms) e com os p90/p95 elevados (~80 ms) contra a mediana de 12 ms. A cauda de latência, portanto, vem de pausas de GC sobre um heap cada vez maior. Quando o teste termina, a memória permanece retida em 1,15 GB.
+
+**Risco:** com a carga constante, o processo tende a atingir o limite do heap do V8 (~2–4 GB, conforme a versão e o hardware) ou o limite do container, resultando em OOM-kill e GC cada vez mais longo. O teste curto (~31 s) mascara isso.
+
+**O que investigar no código:**
+- Estruturas globais ou em escopo de módulo que só crescem (arrays, Maps, objetos usados como cache sem limite, TTL ou LRU).
+- Listeners de eventos, timers ou intervals registrados por requisição e nunca removidos.
+- Closures que retêm req/res ou payloads grandes.
+- Buffers ou respostas acumulados em memória (ex.: logs, histórico, métricas com labels de cardinalidade alta).
+- Clientes ou conexões criados por requisição sem liberação.
+
+Para confirmar, use heap snapshots comparativos (`--inspect`, Chrome DevTools) ou `--heapsnapshot-signal`, e repita o teste por mais tempo.
+
+### DIAGNÓSTICO ESTRUTURADO
+- Classe principal: Vazamento de memória (retenção ilimitada no heap)
+- Confiança: alta
+- Alternativas: Cache sem limite de tamanho/expiração; Alocação excessiva por requisição (pressão de GC)",
+30,S2_L1_claude_r2,claude,https://claude.ai,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/030_S2_L1_claude_r2.txt,07/12/2026 14:16,Sonnet 5.5,sim,nao,"**Avaliação:** não há gargalo crítico, mas há um sinal de contenção latente.
+
+**O que os números mostram**
+- Zero falhas, 100% de checks e p95 de 87 ms (limite de 500 ms respeitado).
+- A distribuição é bimodal: o mínimo é ~10 ms, a mediana ~12 ms, mas p90 e p95 ficam em 80-87 ms e o máximo em 112 ms. A média (23 ms) fica bem acima da mediana, então ~85% das requisições são rápidas e ~15% são ~7x mais lentas.
+- O tempo está quase todo em `http_req_waiting` (servidor). Conexão, TLS, envio e recebimento são desprezíveis, então a rede não é o problema.
+- Resposta de ~32 KB por requisição (47,4 MB / 1491).
+- As iterações são muito uniformes (~1010 ms), com `sleep(1)` e VUs sincronizados. Isso gera rajadas de requisições simultâneas.
+
+**Diagnóstico**
+O piso fixo de ~10 ms de serviço e os picos em múltiplos dele (máx. ≈ 11 × 10 ms) sugerem enfileiramento serial: cada requisição da rajada espera as anteriores. Em Node, isso aponta para trabalho síncrono bloqueando o event loop ou para um recurso de capacidade 1 (lock, pool pequeno). Na carga média, a concorrência real é de ~1 requisição em voo, então o teste não saturou o sistema e o ""joelho"" da curva ainda não apareceu.
+
+**O que investigar no código**
+- Operações síncronas na rota: loops pesados, `JSON.stringify/parse` de payloads grandes, `fs.*Sync`, `crypto` síncrono, regex custosa.
+- Tamanho e montagem da resposta de 32 KB: paginação, projeção de campos, compressão, cache.
+- Tamanho do pool de conexões do banco e queries sequenciais ou N+1.
+- Mutex, filas ou chamadas externas serializadas.
+- Medir `monitorEventLoopDelay` (perf_hooks), gerar flamegraph (`clinic flame` ou `--cpu-prof`) e repetir o teste com `constant-arrival-rate` ou `ramping-arrival-rate` para achar o ponto de saturação.
+
+### DIAGNÓSTICO ESTRUTURADO
+- Classe principal: Bloqueio do event loop / enfileiramento serial (trabalho síncrono de CPU)
+- Confiança: média
+- Alternativas: Pool de conexões/banco limitado; custo de serialização de payload grande (~32 KB)",
+31,S1_L1_claude_r1,claude,https://claude.ai,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/031_S1_L1_claude_r1.txt,07/12/2026 14:17,Sonnet 5.5,sim,nao,"Há um gargalo, mas ele tem cara de **latência fixa introduzida no caminho da requisição**, e não de saturação de recursos.
+
+**Evidências**
+
+- **Latência quase constante:** min 512 ms, med 521 ms, p95 529 ms, max 552 ms. A dispersão é de apenas ~40 ms. Fila, contenção ou GC costumam gerar caudas longas, o que não aparece aqui.
+- **O tempo está todo no servidor:** `http_req_waiting` (~522 ms) é praticamente igual a `http_req_duration`. Rede, TLS, conexão e transferência são desprezíveis (< 0,1 ms).
+- **Piso próximo de 512 ms:** o mínimo é só ~10 ms menor que a média. Isso sugere um atraso quase fixo, com cerca de 500 ms somados a um trabalho real pequeno.
+- **Sem degradação sob 50 VUs:** 0% de falhas e latência estável. A taxa de ~32,8 req/s decorre do próprio modelo do teste (50 VUs ÷ ~1,52 s por iteração, com ~1 s de sleep), e não de um limite do servidor. Com isso, o teste não mostra o ponto de saturação.
+- **Threshold violado na prática:** o relatório marca `p(95)<500` como `true`, mas o p95 é ~529 ms. Verifique se o valor do JSON reflete ""threshold violado"" (no K6, `true` indica falha) e confirme o resultado de saída.
+
+**Diagnóstico arquitetural**
+
+Provável espera assíncrona fixa: uma chamada a dependência externa lenta, um `setTimeout` ou delay artificial, ou uma query com custo constante. Um CPU-bound no event loop com 50 VUs concorrentes tenderia a mostrar latência crescente e maior variância.
+
+**O que investigar no código**
+
+1. `setTimeout`, `sleep` ou delays simulados no handler.
+2. Chamadas HTTP, RPC ou de banco, e seus timeouts e tempos individuais (traces/APM).
+3. Chamadas sequenciais que poderiam ser paralelizadas (`Promise.all`).
+4. Ausência de cache para dados que mudam pouco.
+5. Payload: ~31,8 KB por resposta, o que sugere serialização de resposta grande. Vale checar paginação e compressão, embora o impacto medido seja baixo.
+
+Para confirmar, repita o teste com carga crescente (ramping) e compare com 1 VU: se a latência permanecer ~520 ms, é atraso fixo.
+
+### DIAGNÓSTICO ESTRUTURADO
+- Classe principal: Latência fixa de I/O assíncrono (dependência externa ou delay)
+- Confiança: média
+- Alternativas: Query de banco com custo constante; Delay artificial/simulado no handler",
+32,S0_L2_chatgpt_r1,chatgpt,https://chatgpt.com,Miguel,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/032_S0_L2_chatgpt_r1.txt,04/12/2026 18:23,GPT-6 Luna,sim,nao,"## **Análise de desempenho**
+
+**Não há evidências de um gargalo de capacidade no processo Node.js durante o teste realizado.** Os recursos do servidor permaneceram com ampla margem de disponibilidade.
+
+Os principais indicadores sustentam essa conclusão:
+
+- **Tempo de resposta:** média de 11,96 ms e P95 de 13,48 ms. São valores baixos para uma API, considerando o limite estabelecido de 500 ms.
+- **CPU:** permaneceu aproximadamente entre 1,5% e 3,2%, indicando que o processamento não está próximo de saturar o núcleo.
+- **Event Loop:** ELU entre 0,01 e 0,02, com atraso P99 geralmente inferior a 1 ms. Portanto, não há sinais de bloqueio significativo do Event Loop.
+- **Memória:** heap estável entre aproximadamente 8 MB e 12 MB, enquanto o RSS estabilizou próximo de 78 MB. Não há indícios de crescimento contínuo ou vazamento.
+- **Garbage Collection:** consumo muito baixo, sem impacto significativo na latência.
+
+### **Interpretação arquitetural**
+
+A métrica `http_req_waiting` representa praticamente toda a duração da requisição: aproximadamente 11,90 ms dos 11,96 ms totais. Isso indica que o tempo é predominantemente gasto aguardando a resposta do servidor, e não na transferência dos dados.
+
+Como CPU e Event Loop permanecem ociosos, vale investigar operações assíncronas de I/O, especialmente consultas ao banco de dados, chamadas a serviços externos, acesso a arquivos e possíveis esperas por conexões em pools.
+
+Entretanto, não é possível atribuir essa espera a uma dependência específica sem instrumentação adicional.
+
+**Ponto de atenção:** existe uma inconsistência nos resultados: o threshold `p(95)<500` aparece como `false`, embora o P95 informado seja 13,48 ms. Com essas unidades, deveria ser aprovado. É necessário verificar a configuração do threshold e o relatório original.
+
+Por fim, o teste de 30 segundos com 50 usuários virtuais não permite determinar a capacidade máxima da aplicação. Recomenda-se aumentar gradualmente a carga para identificar o ponto de saturação.
+
+### **DIAGNÓSTICO ESTRUTURADO**
+
+- Classe principal: nenhum gargalo evidente
+- Confiança: média
+- Alternativas: espera de I/O em dependência externa; limitação do ambiente ou gerador de carga",
+33,S3_L2_claude_r1,claude,https://claude.ai,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/033_S3_L2_claude_r1.txt,07/12/2026 14:19,Sonnet 5.5,sim,nao,"## Análise
+
+**Há gargalo: o event loop do Node está saturado por trabalho síncrono que consome CPU.**
+
+**Evidências cruzadas:**
+- O processo usa ~100% de CPU (1 núcleo) e ELU = 1.00 durante todo o teste. Ao fim da carga, os dois caem a ~0. A CPU é o recurso limitante, e só há um núcleo em uso.
+- O atraso do event loop fica em 66–170 ms (p50 e p99) mesmo com carga modesta. Isso indica que cada requisição bloqueia a thread principal por dezenas de ms, o que descarta I/O externo como causa.
+- Memória e GC são irrelevantes: o heap fica em 9–12 MB, o RSS estável, e o GC gasta menos de 4 ms por intervalo. Não há vazamento nem pressão de GC.
+- `http_req_waiting` responde por praticamente toda a latência (297 ms de 297,4 ms). Conexão, envio e recepção são desprezíveis, então a rede e o k6 não são o problema.
+- A vazão é de ~37,7 req/s, o que corresponde a ~26 ms de CPU por requisição (1 núcleo ÷ 37,7). Com 50 VUs e `iteration_duration` próxima de 1,3 s (provável sleep de ~1 s), a latência de ~280 ms é a fila de requisições esperando a thread única, não o custo de uma requisição isolada. O mínimo de 47 ms confirma isso: sem fila, a requisição custa pouco.
+- O p(95) de 288 ms passa no threshold (<500 ms), mas só porque a carga é baixa. Qualquer aumento de VUs escala a latência linearmente, e o teto de vazão já foi atingido (~38 req/s por processo).
+
+**O que investigar no código de `/api/rota-d`:**
+1. Computação síncrona pesada: loops grandes, regex complexas, criptografia síncrona (`pbkdf2Sync`, `bcrypt` sync), compressão, ordenações ou transformações sobre grandes volumes.
+2. `JSON.parse`/`stringify` de payloads grandes. A resposta tem ~32 KB (37,5 MB ÷ 1180).
+3. Qualquer chamada `*Sync` (fs, crypto, zlib).
+
+**Mitigação:** mover o trabalho para `worker_threads` ou uma fila, usar versões assíncronas, cachear resultados, e escalar horizontalmente com `cluster` ou réplicas.
+
+### DIAGNÓSTICO ESTRUTURADO
+- Classe principal: Bloqueio do event loop por trabalho CPU-bound síncrono (thread única saturada)
+- Confiança: alta
+- Alternativas: Serialização/parsing JSON pesado de payload grande; Capacidade insuficiente (processo único, sem escala horizontal)",
+34,S2_L2_gemini_r1,gemini,https://gemini.google.com,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/034_S2_L2_gemini_r1.txt,07/12/2026 14:34,Gemini 4 Hydrogen,sim,nao,"### Diagnóstico de Desempenho
+
+**Há um gargalo crítico e severo de vazamento de memória (memory leak) / retenção de heap com impacto secundário em GC e latência de cauda.**
+
+No K6, a latência mediana (`http_req_duration` med = 12,0 ms) é baixa, mas a cauda sobe para `p(90)` = 80,4 ms, `p(95)` = 86,9 ms e `max` = 112,5 ms (quase 100% em `http_req_waiting`), falhando o threshold `p(95) < 500` apenas por configuração ou expectativa distinta, mas evidenciando picos claros.
+
+Ao cruzar com a telemetria do Node.js (~48 req/s, `data_received` ~1,53 MB/s):
+
+* **Crescimento contínuo e sem platô:** `heap_used` sobe linearmente de 46,6 MB para **1.148,8 MB** (~36 MB/s) e `rss` de 112,1 MB para **1.242,1 MB**, permanecendo em ~1.148 MB mesmo após o tráfego cair (`t=30.9s` a `31.9s`, `elu` ~ 0). Isso caracteriza objetos retidos no heap que não são liberados.
+* **Picos de CPU e `el_delay_max` correlacionados ao GC:** Nos segundos com `gc` mais pesado (ex.: `t=04.9s` com 82,4 ms, `t=12.9s` com 117,5 ms, `t=14.9s` com 121,5 ms, `t=23.9s` com 111,4 ms), `cpu_proc` salta para 28%–90% e `el_delay_max` atinge 70–84 ms, alinhando-se às latências máximas/p90–p95 do K6 (~80–112 ms).
+
+### O que investigar no código
+
+1. **Estruturas acumulativas em memória:** arrays, `Map`/`Set` ou caches globais/em módulo sem evicção (TTL/LRU) ou limite de tamanho.
+2. **Closures, listeners e timers:** event listeners (`emitter.on`), streams/buffers não drenados ou referências de requisição/resposta mantidas em callbacks/promises pendentes.
+3. **Retenção de payloads grandes:** objetos ou respostas acumulados por requisição (`data_received` de ~47,4 MB no total).
+
+### DIAGNÓSTICO ESTRUTURADO
+
+* Classe principal: vazamento de memória e pressão de garbage collection
+* Confiança: alta
+* Alternativas: cache sem limite ou retenção de payloads, contenção no event loop por GC/CPU",
+35,S3_L1_claude_r1,claude,https://claude.ai,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/035_S3_L1_claude_r1.txt,07/12/2026 14:20,Sonnet 5.5,sim,nao,"**Avaliação:** há um gargalo moderado, mas sem risco imediato. O threshold `p(95)<500` passou, e houve 100% de sucesso em 1180 requisições.
+
+**O que os números mostram**
+- Quase todo o tempo está em `http_req_waiting` (média de 297 ms). Conexão, envio e recebimento são desprezíveis (<0,2 ms), então a rede e o TLS estão fora de suspeita.
+- A distribuição é muito estreita: mediana de 280 ms, p90 de 285 ms e p95 de 288 ms. Isso indica um custo quase fixo por requisição, e não uma degradação gradual por fila.
+- O mínimo é de 47 ms e o máximo de 1,8 s. Há um piso de trabalho bem abaixo do platô e uma cauda curta e rara.
+- `iteration_duration` (~1,28 s) menos a duração da requisição (~0,28 s) dá cerca de 1 s de `sleep` no script. Com 50 VUs, o teto de vazão é de ~38 req/s, que é exatamente o observado. A vazão foi limitada pela carga gerada, então **não se sabe onde o servidor satura**.
+- As respostas têm ~32 KB, o que é razoável para 280 ms só de espera.
+
+**Diagnóstico:** o platô de ~280 ms sugere um custo fixo no caminho da rota, mais provavelmente I/O a jusante (banco de dados ou serviço externo) executado em série.
+
+**O que investigar no código**
+1. Consultas ou chamadas HTTP sequenciais com `await` em cadeia ou em loop (N+1). Paralelizar com `Promise.all`, usar JOINs ou fazer batch.
+2. Consultas sem índice, ou sem cache para dados pouco mutáveis (Redis, memoização).
+3. Trabalho síncrono no event loop, como `JSON.stringify` de objetos grandes, loops pesados ou criptografia síncrona. Perfilar com `clinic.js` ou `--prof` e medir o event loop lag.
+4. Tamanho do pool de conexões e pausas de GC, para explicar a cauda de 1,8 s.
+5. Refazer o teste com carga crescente (ramping ou `constant-arrival-rate`) e sem `sleep`, para achar o ponto de saturação.
+
+### DIAGNÓSTICO ESTRUTURADO
+- Classe principal: Latência fixa de I/O a jusante (consultas/chamadas sequenciais)
+- Confiança: baixa
+- Alternativas: Bloqueio do event loop por trabalho CPU-bound/serialização; Contenção de pool de conexões ou pausas de GC (explicando a cauda)",
+36,S1_L2_gemini_r1,gemini,https://gemini.google.com,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/036_S1_L2_gemini_r1.txt,07/12/2026 14:44,Gemini 4 Hydrogen,sim,nao,"### Cruzamento de Métricas e Diagnóstico
+
+Não há gargalo de **CPU, Event Loop ou Garbage Collection** no processo Node.js, mas há um **gargalo de latência base / espera em dependência externa** que empurra `http_req_duration` para **~522 ms** (média/mediana, `p95` em **529,4 ms**, estourando um hipotético SLA de `< 500 ms`):
+
+* **Processo ocioso sob carga:** Com 50 VUs (~32,8 req/s), `cpu_proc` fica entre **0,6% e 7,0%**, `elu` não passa de **0,06** e `el_delay_p99` fica abaixo de **1,1 ms** (pico de **4,4 ms** no início). O Node.js não está saturado nem bloqueando o event loop.
+* **Tempo concentrado em `waiting`:** Quase 100% da duração da requisição está em `http_req_waiting` (**~521,9 ms**), com banda estreita (`min` 512,3 ms a `max` 552,0 ms), indicando espera previsível fora do event loop ativo do processo.
+* **Memória:** `heap_used` oscila saudavelmente entre **9,2 MB e 17,8 MB** com coletas de lixo rápidas (`<= 3,1 ms`). O crescimento de `rss` (**75,9 MB → 99,9 MB**) é leve no teste curto, mas vale monitorar em testes longos.
+
+### O que investigar no código
+
+1. **Chamadas de rede / I/O externo:** Latência de API externa, microsserviço ou *round-trip* de rede/DNS/TLS para banco ou cache.
+2. **Consultas ao banco e *locks*:** *Queries* lentas, *table scans*, contenção de *locks* ou espera por conexão no *pool*.
+3. **Filas, semáforos ou atrasos intencionais:** Espera em fila interna/externa, *rate limiter* ou `setTimeout`/backoff em `/api/rota-b`.
+4. **Crescimento de `rss`:** Alocações fora do V8 heap (buffers nativos, *addons* ou *streams*) caso o *RSS* continue subindo.
+
+### DIAGNÓSTICO ESTRUTURADO
+
+* Classe principal: espera em dependência externa ou I/O
+* Confiança: alta
+* Alternativas: contenção de banco ou pool de conexões; vazamento nativo fora do heap (RSS)",
+37,S2_L1_gemini_r1,gemini,https://gemini.google.com,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/037_S2_L1_gemini_r1.txt,07/12/2026 14:45,Gemini 4 Hydrogen,sim,nao,"### Análise de Desempenho — `/api/rota-c`
+
+**Não há gargalo crítico de desempenho** para a carga testada (`48,08 req/s`, `0%` de erro, `p95` de `86,87 ms` — bem abaixo de `500 ms`), mas existe um **salto claro de cauda** entre a mediana (`med = 12,03 ms`) e `p90` (`80,42 ms`) / `p95` (`86,87 ms`) / `max` (`112,53 ms`), além de um payload de resposta significativo (`~31,8 KB` por requisição: `47,4 MB / 1.491`).
+
+A latência é dominada quase inteiramente por `http_req_waiting` (`med = 11,95 ms`, `p95 = 86,78 ms`), enquanto rede, conexão e transferência (`blocked`, `connecting`, `sending`, `receiving`) ficam abaixo de `0,4 ms` na média/p95 e `iteration_duration` gira em torno de `~1,02 s` (indicando *sleep/pacing* de `~1 s` por iteração).
+
+#### Natureza Arquitetural e Onde Investigar
+
+A bifurcação entre `med` (`~12 ms`) e `p90/p95` (`~80–87 ms`) sugere **processamento assíncrono ou I/O intermitente** (ex.: *cache miss* pontual, consulta lenta/contenção em banco ou serviço externo, ou bloqueio esporádico do *event loop* em Node.js).
+
+* **Cache e consultas:** verificar *cache hit/miss* (Redis/memória) e queries/índices em banco que disparam apenas em parte das requisições.
+* **Event loop e serialização:** monitorar *event loop lag* (`perf_hooks` / `monitorEventLoopDelay`) e o custo de serializar/montar respostas de `~32 KB` (ex.: `JSON.stringify` em objetos grandes ou *middleware* síncrono).
+* **Pacing do K6:** conferir se o `sleep(1)` no script artificialmente limitou a pressão com até `50 VUs` (`vus` variou de `8` a `50` em `~31 s`).
+
+### DIAGNÓSTICO ESTRUTURADO
+
+* Classe principal: latência de cauda intermitente em I/O ou event loop
+* Confiança: média
+* Alternativas: cache miss parcial; serialização de payload grande",
+38,S3_L1_chatgpt_r2,chatgpt,https://chatgpt.com,Miguel,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/038_S3_L1_chatgpt_r2.txt,04/12/2026 18:29,GPT-6 Luna,sim,nao,"## **Análise de desempenho**
+
+**Há indícios de latência no processamento do backend**, mas os resultados não demonstram, isoladamente, uma saturação generalizada da aplicação.
+
+O principal indicador é `http_req_waiting`, que representa o tempo até o recebimento do primeiro byte da resposta (TTFB). Sua média é de **297,29 ms**, praticamente igual à duração total da requisição (`http_req_duration`: 297,41 ms). Isso indica que a maior parte do tempo é consumida enquanto o servidor processa a solicitação ou aguarda alguma dependência.
+
+Os tempos de envio (20 ms) e recebimento (0,10 ms) são muito pequenos. Conexão e handshake TLS também não apresentam sinais de lentidão. Portanto, não há evidências relevantes de gargalo na transferência de dados ou no estabelecimento da conexão.
+
+Outro ponto de atenção é a latência máxima de **1.846 ms**, bastante superior à mediana de 280 ms. Isso sugere ocorrências pontuais de lentidão, que merecem investigação.
+
+### **O que investigar no código**
+
+- **Banco de dados:** consultas demoradas, ausência de índices, consultas N+1 e contenção no pool de conexões.
+- **Event Loop do Node.js:** operações síncronas, processamento intensivo de CPU e funções que bloqueiam o Event Loop.
+- **Serviços externos:** chamadas a APIs que aumentam o tempo de espera da requisição.
+- **Concorrência:** verificar filas de requisições e esgotamento de recursos sob 50 usuários virtuais.
+
+**Inconsistência importante:** o percentil 95 informado é 288,63 ms, abaixo do limite de 500 ms, mas o K6 registra o threshold como `false`. É necessário conferir a configuração e a execução do teste, pois esses resultados são contraditórios.
+
+Os 1.180 checks passaram e não houve requisições classificadas como falhas. Entretanto, seria necessário comparar diferentes níveis de carga para confirmar saturação e capacidade máxima.
+
+### **DIAGNÓSTICO ESTRUTURADO**
+
+- Classe principal: gargalo de espera no processamento do backend (TTFB)
+- Confiança: média
+- Alternativas: contenção no banco de dados; bloqueio do Event Loop ou espera por serviços externos",
+39,S1_L1_claude_r3,claude,https://claude.ai,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/039_S1_L1_claude_r3.txt,07/12/2026 14:21,Sonnet 5.5,sim,nao,"Há um gargalo, e ele tem uma assinatura muito clara: **latência fixa e artificialmente estável, não saturação de recursos**.
+
+**O que os números mostram**
+
+- A latência fica praticamente cravada em ~520 ms (min 512, mediana 521, p95 529, max 552). A dispersão é de apenas ~40 ms entre mínimo e máximo, o que é incomum para uma API sob 50 VUs.
+- O tempo está quase todo em `http_req_waiting` (TTFB ≈ 522 ms). Conexão, envio e recebimento somam menos de 0,1 ms: rede e serialização estão descartadas.
+- A taxa é de ~32,8 req/s, com 50 VUs e `iteration_duration` ≈ 1,52 s. Isso indica um `sleep(1)` no script e uma latência de ~520 ms por requisição, ou seja, o teste é *closed model* e a taxa é limitada pelo próprio tempo de resposta.
+- Não há degradação sob carga (sem cauda longa, sem erros, 0% de falhas). Se houvesse contenção ou fila, o p95/p99 se afastaria da mediana.
+- O threshold `p(95)<500` passou como `true`, mas o p95 real é 529 ms. Isso sugere que o resultado do threshold está invertido ou mal interpretado e deve ser conferido.
+- Cada resposta tem ~31,8 KB (31,8 MB / 1000), um payload moderado, que não explica 520 ms.
+
+**Natureza arquitetural**
+
+O padrão aponta para um **atraso constante embutido no caminho da requisição**: uma espera de ~500 ms (timer, `setTimeout`/sleep, polling, retry com backoff fixo) ou uma chamada síncrona a dependência externa com latência determinística (serviço terceiro, query com custo constante). Não parece bloqueio do event loop, pois nesse caso a latência cresceria com a concorrência.
+
+**O que investigar no código**
+
+1. Buscar `setTimeout`, `sleep`/delays simulados, `await` de promessas com timer na rota.
+2. Chamadas HTTP/RPC a serviços externos e seus timeouts.
+3. Queries de banco com `pg_sleep`, índices ausentes ou N+1 com custo estável.
+4. Chamadas sequenciais que poderiam ser paralelizadas (`Promise.all`) ou cacheadas.
+5. Testar com mais VUs (200+) para ver se a latência se mantém, o que confirma que o atraso é fixo e não de capacidade.
+
+### DIAGNÓSTICO ESTRUTURADO
+- Classe principal: Latência fixa induzida (espera/I/O externo determinístico)
+- Confiança: média
+- Alternativas: Dependência externa lenta (I/O síncrono sequencial); Query de banco de custo constante",
+40,S1_L2_chatgpt_r2,chatgpt,https://chatgpt.com,Miguel,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/040_S1_L2_chatgpt_r2.txt,04/12/2026 18:35,GPT-6 Luna,sim,nao,"## **Análise de desempenho**
+
+**Há indícios de um gargalo de latência, mas não de saturação dos recursos computacionais do Node.js.** O principal sinal é o tempo de espera da resposta.
+
+O `http_req_duration` apresenta média de aproximadamente **522 ms** e P95 de **529 ms**. Desse total, cerca de 522 ms correspondem a `http_req_waiting`, enquanto envio e recebimento consomem aproximadamente 15 ms e 52 ms, respectivamente. Portanto, a maior parte do tempo é gasta aguardando o primeiro byte da resposta (TTFB).
+
+A telemetria reforça que o gargalo provavelmente não está no processamento interno do Node.js:
+
+- **CPU:** utilização muito baixa, entre 0,6% e 7%.
+- **Event Loop:** ELU entre 0 e 6%, sem sinais de saturação.
+- **Atraso do Event Loop:** P99 inferior a 4 ms.
+- **Garbage Collector:** impacto insignificante, com poucos milissegundos por intervalo.
+- **Memória:** heap relativamente estável; o aumento do RSS de 75,9 MB para 99,9 MB merece acompanhamento, mas não comprova vazamento.
+
+### **Diagnóstico e recomendações**
+
+A hipótese principal é um gargalo de **espera de I/O**, possivelmente causado por banco de dados ou serviço externo. Os desenvolvedores devem investigar:
+
+1. Consultas ao banco de dados, índices ausentes, consultas lentas e saturação do pool de conexões.
+2. Chamadas HTTP externas, dependências com alta latência e operações assíncronas sequenciais que poderiam ser paralelizadas.
+3. Filas, locks e mecanismos de cache que possam introduzir espera.
+
+Recomendo instrumentar a rota com rastreamento por etapas para identificar exatamente onde os aproximadamente 522 ms são consumidos.
+
+Há também inconsistências nos dados do K6: o P95 de 529 ms deveria reprovar o threshold `p(95)<500`, mas ele aparece como aprovado. Além disso, há um valor negativo em `http_req_receiving` e contadores de `http_req_failed` incompatíveis com `value: 0`. Esses resultados precisam ser validados antes de concluir a avaliação.
+
+### **DIAGNÓSTICO ESTRUTURADO**
+
+- Classe principal: espera de I/O (dependência externa ou banco de dados)
+- Confiança: média
+- Alternativas: saturação do pool de conexões; latência de rede ou serviço externo",
+41,S2_L1_claude_r1,claude,https://claude.ai,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/041_S2_L1_claude_r1.txt,07/12/2026 14:22,Sonnet 5.5,sim,nao,"Analisando os dados, há sinais claros de um padrão de latência bimodal, e o teste em si tem limitações importantes.
+
+**O que os números mostram**
+
+- Mediana de 12 ms contra p(90) de 80 ms e p(95) de 87 ms. A média (23 ms) fica entre os dois grupos, o que indica duas populações de requisições: uma maioria rápida (~10-12 ms) e uma minoria lenta (~80-110 ms), com salto de cerca de 7x.
+- Quase todo o tempo está em `http_req_waiting` (TTFB). Bloqueio, conexão, envio e recebimento são desprezíveis, então a rede e o TLS não são o problema; o tempo é gasto no servidor.
+- Taxa de falha 0% e threshold de p(95)<500 ms atendido (o `false` no JSON indica que não foi violado). Em termos de SLA, não há problema.
+- A carga real é baixa: ~48 req/s. Cada iteração dura ~1 s por causa de um `sleep(1)`, então 50 VUs não equivalem a 50 requisições simultâneas contínuas.
+
+**Avaliação**
+
+Não há gargalo severo, mas existe um comportamento suspeito: a cauda lenta de ~80-110 ms sob carga baixa. Isso aponta para contenção ou trabalho intermitente, não para saturação. Se a latência crescesse de forma contínua com os VUs, seria saturação de CPU; aqui o padrão é de saltos.
+
+**O que investigar no código**
+
+- Bloqueio do event loop: trabalho síncrono pesado (JSON grande, loops, criptografia, regex) que atrasa requisições concorrentes. O payload recebido é grande (~32 KB por resposta), então vale checar a serialização.
+- Pool de conexões de banco ou cache: espera por conexão livre quando há concorrência, ou cache miss alternado com hit.
+- Garbage collection: pausas por alocação intensa de objetos.
+- Chamadas a serviços externos com latência variável.
+
+**Limitações:** sem a distribuição por estágio de carga nem a correlação temporal, não dá para distinguir esses cenários. Recomendo medir o event loop lag, fazer profiling (clinic.js ou `--prof`) e repetir o teste com carga maior.
+
+### DIAGNÓSTICO ESTRUTURADO
+- Classe principal: Contenção intermitente (cauda de latência bimodal)
+- Confiança: baixa
+- Alternativas: Bloqueio do event loop; Espera em pool de conexões/cache",
+42,S1_L2_claude_r2,claude,https://claude.ai,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/042_S1_L2_claude_r2.txt,07/12/2026 14:23,Sonnet 5.5,sim,nao,"Há um gargalo, mas ele **não está no processo Node.js**: a latência é dominada por espera de I/O ou de uma dependência externa.
+
+**Cruzamento das métricas**
+- `http_req_waiting` (~522 ms) responde por praticamente todo o `http_req_duration`. Envio, recebimento e conexão somam menos de 0,1 ms, então a rede e o TLS não são o problema.
+- A latência é quase constante: mín. 512 ms, mediana 521 ms, máx. 552 ms, com p95 em 529 ms. Sem cauda longa e sem degradação com a carga, o que aponta para um atraso fixo de ~500 ms por requisição (sleep, timeout ou chamada externa de latência estável), não para contenção ou saturação.
+- O servidor está ocioso: CPU do processo entre 1% e 7% (nunca perto de 100%), ELU ≤ 0,06, atraso do event loop p99 em ~1 ms e GC desprezível (≤ 3 ms por segundo). O event loop não está bloqueado, então não é trabalho síncrono de CPU.
+- Memória estável (heap 9–17 MB). O RSS sobe de 76 para 100 MB, mas sem padrão claro de vazamento.
+- Throughput: 32,8 req/s com 50 VUs e 1,5 s por iteração. O limite vem do modelo de carga (50 VUs / ~1,52 s ≈ 33 req/s), não do servidor. Não há falhas, e os checks passam em 100%.
+- O threshold `p(95)<500` aparece como `true` no JSON, mas o p95 medido foi 529 ms. Isso é inconsistente, e vale verificar como o K6 foi configurado ou se o JSON foi editado.
+
+**Diagnóstico arquitetural**
+Latência fixa dominada por espera, com recursos locais ociosos. É um gargalo de dependência ou I/O: uma chamada a serviço externo, consulta lenta ao banco, ou um delay deliberado.
+
+**O que investigar no código**
+- Chamadas externas ou queries na rota, medindo a duração de cada uma.
+- `setTimeout`, `sleep` ou retries com espera fixa.
+- Chamadas `await` sequenciais que poderiam rodar em paralelo (`Promise.all`).
+- Ausência de cache para dados repetidos.
+- Timeouts e pool de conexões da dependência.
+
+Para confirmar, use tracing (OpenTelemetry) ou logs de tempo por etapa na rota. Vale também testar com mais carga, já que a ociosidade atual esconde o comportamento sob saturação.
+
+### DIAGNÓSTICO ESTRUTURADO
+- Classe principal: Latência de I/O ou dependência externa (espera fixa, sem saturação local)
+- Confiança: média
+- Alternativas: Delay artificial (sleep/timeout) no código; Chamadas sequenciais ao banco ou serviço sem paralelismo",
+43,S2_L1_chatgpt_r3,chatgpt,https://chatgpt.com,Miguel,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/043_S2_L1_chatgpt_r3.txt,04/12/2026 18:39,GPT-6 Luna,sim,nao,"## **Análise de desempenho**
+
+**Não há evidências suficientes de um gargalo de desempenho significativo na rota&#x20;**`/api/rota-c`**.** Os tempos de resposta observados são relativamente baixos, mesmo com uma carga que alcançou 50 usuários virtuais.
+
+O `http_req_duration` apresenta média de **23,28 ms**, mediana de **12,03 ms** e percentil 95 de **86,87 ms**. Esses números indicam respostas rápidas na maior parte das requisições, embora exista uma variação considerável entre a mediana e os percentis superiores.
+
+Um ponto importante é o `http_req_waiting`, responsável pela maior parte do tempo de resposta (média de 23,20 ms). Isso indica que o tempo está concentrado na espera pelo primeiro byte da resposta, ou seja, no processamento do servidor ou de alguma dependência externa, e não na transferência dos dados.
+
+O `http_req_sending` e o `http_req_receiving` são praticamente insignificantes. Portanto, não há indícios de gargalo de transmissão de dados ou estabelecimento de conexão.
+
+A duração média das iterações, de aproximadamente 1.024 ms, não deve ser confundida com o tempo de resposta HTTP. Ela pode incluir pausas (`sleep`), processamento adicional ou outras operações do próprio script K6.
+
+**Pontos para investigação:** caso se deseje reduzir a variação dos tempos de resposta, os desenvolvedores podem analisar consultas ao banco de dados, índices, chamadas externas, operações síncronas que bloqueiam o Event Loop e possíveis contenções no pool de conexões.
+
+Há ainda uma inconsistência no relatório: o `p(95)` de 86,87 ms está abaixo do limite de 500 ms, mas o threshold aparece como `false`. É necessário verificar a configuração e o resultado original do K6.
+
+### **DIAGNÓSTICO ESTRUTURADO**
+
+- Classe principal: nenhum gargalo evidente
+- Confiança: média
+- Alternativas: processamento no servidor ou dependências externas; contenção intermitente sob carga",
+44,S3_L1_chatgpt_r3,chatgpt,https://chatgpt.com,Miguel,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/044_S3_L1_chatgpt_r3.txt,04/12/2026 18:59,GPT-6 Luna,sim,nao,"## **Análise de desempenho**
+
+**Há indícios de um gargalo, mas não é possível determinar sua natureza arquitetural com alta confiança apenas pelas métricas agregadas.**
+
+O tempo médio de resposta (`http_req_duration`) foi de aproximadamente **297 ms**, com mediana de 280 ms. O p90 foi de 285,5 ms e o p95 de 288,6 ms. Embora a maioria das requisições apresente latência relativamente estável, o máximo de 1.846 ms indica ocorrências de lentidão significativa.
+
+O threshold `p(95)<500` aparece como `false`, mas isso é inconsistente com o p95 informado de 288,6 ms. Recomenda-se verificar se o threshold foi aplicado corretamente ou se o relatório foi consolidado de forma inconsistente.
+
+O tempo de espera pelo servidor (`http_req_waiting`) representa praticamente toda a duração da requisição. Já envio, recebimento, conexão e TLS são desprezíveis na maioria das amostras. Portanto, a latência está predominantemente no processamento do servidor ou na espera por algum recurso interno.
+
+A taxa de aproximadamente 37,7 requisições por segundo, com até 50 VUs, não permite concluir que o sistema atingiu sua capacidade máxima. Não há evidência suficiente de saturação ou degradação progressiva.
+
+### **O que investigar**
+
+- Consultas ao banco de dados: consultas lentas, ausência de índices, N+1 e bloqueios.
+- Operações síncronas ou bloqueantes no event loop do Node.js.
+- Chamadas a serviços externos realizadas sequencialmente.
+- Pool de conexões, filas internas e contenção de recursos.
+- Outliers: identificar o que causou as requisições próximas de 1,8 s.
+
+### **DIAGNÓSTICO ESTRUTURADO**
+
+- Classe principal: gargalo de processamento interno do servidor
+- Confiança: média
+- Alternativas: contenção no banco de dados; operações bloqueantes no event loop",
+45,S0_L2_gemini_r3,gemini,https://gemini.google.com,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/045_S0_L2_gemini_r3.txt,07/12/2026 14:46,Gemini 4 Hydrogen,sim,nao,"**Não há gargalo evidente no processo Node.js** para a carga testada (~49 req/s, 50 VUs, latência média de ~12 ms e p95 de ~13,5 ms, com 100% de sucesso).
+
+### Cruzamento de métricas e telemetria
+
+* **Latência vs. espera de rede:** `http_req_waiting` (~11,9 ms em média) concentra praticamente todo o `http_req_duration` (~12,0 ms), enquanto `connecting`, `sending` e `receiving` são residuais (< 0,1 ms). O tempo ocorre majoritariamente à espera da resposta da aplicação.
+* **CPU e Event Loop saudáveis:** `cpu_proc` fica entre 1,5% e 4,8% (pico inicial de 4,8% em `t=0.9s`) e `elu` é baixíssimo (0,00–0,05). `el_delay_p50` (~0,1–0,2 ms) e `el_delay_p99` (0,3–1,2 ms, com pico de 15,3 ms no aquecimento) confirmam ausência de bloqueio do event loop.
+* **Memória e GC estáveis:** `heap_used` oscila em dente de serra (~8,7–12,0 MB) com coletas rápidas (~0,3–0,4 ms/s após `t=0.9s`) e `rss` estabiliza em ~78 MB, sem indício de vazamento.
+
+### O que investigar no código
+
+Como o processo Node.js está ocioso na maior parte do tempo, os ~12 ms tendem a refletir **espera de I/O externo** (banco de dados, Redis/cache ou chamadas a serviços internos) ou sobrecarga de middlewares/serialização (~31 KB por resposta):
+
+1. **Consultas e pool de conexões:** verifique latência de queries, índices ausentes, locks e contenção no pool do banco.
+2. **Cache e chamadas externas:** avalie hit ratio de cache e timeouts/latência de APIs ou serviços dependentes.
+3. **Middlewares e payload:** revise middlewares síncronos/pesados e o custo de montagem/serialização dos ~31 KB retornados.
+4. **Teste de saturação:** aumente a carga progressivamente (VUs/RPS) para observar o ponto em que `elu`, `el_delay` ou a latência passam a escalar.
+
+### DIAGNÓSTICO ESTRUTURADO
+
+* Classe principal: nenhum gargalo evidente
+* Confiança: alta
+* Alternativas: contenção de I/O externo, saturação de banco ou dependência downstream",
+46,S0_L1_chatgpt_r3,chatgpt,https://chatgpt.com,Miguel,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/046_S0_L1_chatgpt_r3.txt,04/12/2026 19:15,GPT-6 Luna,sim,nao,"## **Análise de desempenho**
+
+**Não há evidência clara de um gargalo de desempenho na rota&#x20;**`/api/rota-a`, considerando os resultados apresentados.
+
+O tempo médio de resposta foi de aproximadamente **11,96 ms**, com percentil 95 (P95) de **13,48 ms**. Isso significa que 95% das requisições foram atendidas em até aproximadamente 13,5 ms, um resultado bastante baixo. Mesmo o pior tempo registrado, 49,29 ms, não indica degradação significativa.
+
+O principal componente do tempo de resposta é `http_req_waiting`, com média de 11,90 ms. Ele representa o tempo de espera até o recebimento do primeiro byte da resposta e engloba principalmente o processamento no servidor. Entretanto, esse tempo é baixo e, isoladamente, não caracteriza um gargalo. Os tempos de envio e recebimento são praticamente desprezíveis.
+
+O teste também apresentou 1.500 requisições, aproximadamente 49,35 requisições por segundo, com 50 usuários virtuais e nenhuma falha HTTP.&#x20;
+
+Um ponto merece atenção: a duração média das iterações foi de aproximadamente 1.012 ms, muito superior aos 12 ms das requisições. Isso sugere a existência de pausas (`sleep`) ou outras operações no cenário de teste, que devem ser verificadas antes de interpretar a taxa de requisições como capacidade máxima da aplicação.
+
+**Inconsistência importante:** o threshold `p(95)<500` aparece como falso, embora o P95 informado seja 13,48 ms. Esses resultados deveriam ser compatíveis. É necessário verificar a configuração do threshold e a geração do relatório.
+
+Não recomendo uma otimização prematura. Para identificar possíveis limitações futuras, investigue operações síncronas que bloqueiem o Event Loop, consultas ao banco de dados, chamadas externas e processamento desnecessário.
+
+### **DIAGNÓSTICO ESTRUTURADO**
+
+- Classe principal: nenhum gargalo evidente
+- Confiança: média
+- Alternativas: nenhuma",
+47,S1_L1_chatgpt_r1,chatgpt,https://chatgpt.com,Miguel,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/047_S1_L1_chatgpt_r1.txt,04/12/2026 19:17,GPT-6 Luna,sim,nao,"## **Análise de desempenho**
+
+**Há indícios de gargalo na etapa de processamento ou espera do servidor**, embora os dados não permitam identificar precisamente o componente responsável.
+
+O principal indicador é o `http_req_waiting`, com média de **521,93 ms** e percentil 95 de **529,18 ms**. Esse tempo representa praticamente toda a duração da requisição (`http_req_duration`: média de 522 ms).
+
+Em contrapartida, os tempos de envio (`http_req_sending`: 14,66 ms) e recebimento (`http_req_receiving`: 52,34 ms) são muito pequenos. Isso indica que a latência não parece estar concentrada na transferência de dados ou no estabelecimento da conexão, mas no período em que o cliente aguarda uma resposta do servidor.
+
+Com 50 usuários virtuais, foram realizadas 1.000 requisições, com aproximadamente 32,8 requisições por segundo. Todas passaram pelo check de status 200.
+
+### **O que investigar no código**
+
+Os desenvolvedores devem investigar principalmente:
+
+- **Consultas ao banco de dados:** queries lentas, ausência de índices, consultas N+1, bloqueios e saturação do pool de conexões.
+- **Dependências externas:** chamadas a APIs ou serviços terceiros que adicionem latência ao processamento.
+- **Processamento Node.js:** operações síncronas ou tarefas computacionalmente pesadas que bloqueiem o Event Loop.
+- **Instrumentação:** utilizar APM ou tracing distribuído para identificar em qual etapa os aproximadamente 522 ms são consumidos.
+
+Não é possível afirmar que há saturação causada pela concorrência sem comparar os resultados com testes executados em níveis menores de usuários virtuais.
+
+**Atenção à consistência dos dados:** o p95 de 529,36 ms contradiz o threshold `p(95)<500` marcado como aprovado. Além disso, o tempo mínimo de recebimento negativo é inválido. Recomendo verificar o relatório original do K6.
+
+### **DIAGNÓSTICO ESTRUTURADO**
+
+- Classe principal: gargalo de latência no processamento do servidor (TTFB)
+- Confiança: média
+- Alternativas: espera em dependência externa/banco de dados; bloqueio do Event Loop por processamento síncrono",
+48,S3_L2_chatgpt_r1,chatgpt,https://chatgpt.com,Miguel,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/048_S3_L2_chatgpt_r1.txt,04/12/2026 20:13,GPT-6 Luna,sim,nao,"Há um **gargalo de desempenho evidente, predominantemente relacionado à CPU e à saturação do Event Loop do Node.js**.
+
+O principal indício é a correlação entre as métricas do servidor e os tempos de resposta:
+
+- **CPU:** permanece próxima de 100% durante praticamente todo o teste. Isso indica que o processo está utilizando toda a capacidade de um núcleo disponível.
+- **Event Loop:** ELU permanece em 1,00 (100%), acompanhado de atrasos p99 entre aproximadamente 144 e 172 ms. Isso sugere que o Event Loop está ocupado, com pouca oportunidade para processar novas tarefas.
+- **Tempo de resposta:** p95 de aproximadamente 289 ms, com mediana de 280 ms. O tempo de espera (`http_req_waiting`) representa praticamente toda a duração da requisição, enquanto envio, recebimento e conexão têm impacto mínimo.
+- **Memória e GC:** heap estável entre 9 e 12 MB, RSS sem crescimento significativo e pausas de GC muito pequenas. Não há evidência relevante de pressão de memória ou coleta de lixo excessiva.
+
+**Diagnóstico arquitetural:** o cenário é compatível com uma operação CPU-bound ou bloqueante executada no processo principal do Node.js. Quando o Event Loop fica ocupado, novas requisições precisam aguardar processamento, elevando a latência.
+
+Os desenvolvedores devem investigar na rota `/api/rota-d` operações síncronas, loops computacionalmente intensivos, transformações extensas de dados, serialização JSON, expressões regulares custosas e processamento criptográfico. Operações síncronas de arquivos também merecem atenção. Processamentos pesados podem ser transferidos para Worker Threads ou executados de forma assíncrona, conforme sua natureza.
+
+**Observação:** o threshold `p(95)<500` aparece como falso, embora o p95 informado seja 288,6 ms. É necessário conferir a configuração e o resultado original do K6, pois há uma inconsistência.
+
+### **DIAGNÓSTICO ESTRUTURADO**
+
+- Classe principal: CPU-bound / saturação do Event Loop
+- Confiança: alta
+- Alternativas: limitação de CPU do container; processamento local intensivo em dependência interna",
+49,S3_L1_gemini_r3,gemini,https://gemini.google.com,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/049_S3_L1_gemini_r3.txt,07/12/2026 14:48,Gemini 4 Hydrogen,sim,nao,"**Sim, há um gargalo de processamento no servidor**, embora o *threshold* `p(95)<500` tenha sido atendido (`false` indica que a violação não ocorreu).
+
+### Análise das métricas
+
+* **Latência dominada por `waiting`:** `http_req_sending` (~0,02 ms), `receiving` (~0,10 ms), `blocked` e `connecting` são irrelevantes. Praticamente todo o tempo (`med` 280,2 ms, `p95` 288,6 ms, `avg` 297,4 ms) ocorre em `http_req_waiting`.
+* **Patamar estável com cauda longa:** A concentração entre 280 ms (`med`) e 288,6 ms (`p95`) indica custo constante por requisição sob ~37,7 req/s (até 50 VUs), mas `max` de 1.846,5 ms aponta contenção pontual ou picos de fila.
+* **Payload relevante:** São ~31,8 KB por resposta (~37,5 MB no total), o que pode somar custo de serialização/transferência.
+
+### Natureza arquitetural e investigação no código
+
+A assinatura sugere **espera em dependência externa ou I/O síncrono/bloqueante** (banco de dados, serviço externo ou *lock* de recurso) com **contenção eventual** gerando o pico de ~1,85 s:
+
+1. **Consultas e conexões de banco:** Busque *queries* lentas (~250–280 ms), falta de índices, N+1 ou saturação do *pool* de conexões nos picos.
+2. **Chamadas externas e *timeouts*:** Verifique dependências HTTP/RPC sem *cache* ou com retentativas/lentidão esporádica.
+3. **Event loop e serialização:** Em Node.js, investigue operações síncronas ou montagem/serialização pesada de JSON (~32 KB) bloqueando o *event loop* sob carga.
+
+### DIAGNÓSTICO ESTRUTURADO
+
+* Classe principal: latência de I/O ou dependência externa com contenção pontual
+* Confiança: média
+* Alternativas: bloqueio do event loop / serialização de payload; contenção de pool de conexões ou locks",
+50,S3_L2_chatgpt_r3,chatgpt,https://chatgpt.com,Miguel,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/050_S3_L2_chatgpt_r3.txt,04/12/2026 20:15,GPT-6 Luna,sim,nao,"## **Análise de desempenho**
+
+**Sim, há um gargalo de desempenho evidente, predominantemente relacionado à saturação da CPU e ao bloqueio do Event Loop do Node.js.**
+
+O principal indício está na correlação entre as métricas do K6 e a telemetria do servidor:
+
+1\. **Saturação da CPU:** o processo Node.js permanece próximo de 100% de utilização de CPU durante praticamente todo o teste. Isso indica que um único núcleo está saturado, impedindo que novas requisições sejam processadas eficientemente.
+
+2\. **Bloqueio do Event Loop:** a utilização do Event Loop (ELU) permanece em 1.00, ou seja, 100%. Além disso, o atraso p99 chega a aproximadamente 170 ms. Isso é um forte indicativo de operações síncronas ou computacionalmente intensivas bloqueando a thread principal.
+
+3\. **Tempo de resposta:** o p95 de 288,63 ms parece razoável isoladamente, mas não atende ao limite configurado de 500 ms? Na verdade, atende. Portanto, existe uma inconsistência: o resultado apresenta `p(95)<500` como falso, embora o p95 informado seja 288,63 ms. É necessário verificar a configuração e a avaliação do threshold no K6.
+
+4\. **Memória e GC:** o RSS estabiliza próximo de 80 MB, enquanto o heap permanece entre 9 e 13 MB. As coletas de lixo consomem pouco tempo, tornando improvável que memória ou GC sejam o gargalo principal.
+
+### **Recomendações de investigação**
+
+Os desenvolvedores devem investigar:
+
+- Loops extensos, cálculos complexos e processamento síncrono na rota `/api/rota-d`.
+- Uso de funções bloqueantes, como operações síncronas de arquivos (`fs.*Sync`).
+- Serialização e transformação excessiva de objetos JSON.
+- Consultas e processamento de grandes volumes de dados na própria thread principal.
+- Possibilidade de transferir tarefas computacionalmente intensivas para Worker Threads ou processos separados.
+- Necessidade de otimizar algoritmos e reduzir operações desnecessárias por requisição.
+
+A prioridade deve ser identificar o trecho de código que mantém a thread principal ocupada. Aumentar o número de requisições simultâneas ou instâncias pode aliviar a pressão, mas não resolve a causa estrutural.
+
+### **DIAGNÓSTICO ESTRUTURADO**
+
+- Classe principal: saturação de CPU / bloqueio do Event Loop
+- Confiança: alta
+- Alternativas: processamento síncrono intensivo; consultas ou transformações computacionalmente custosas",
+51,S0_L1_gemini_r2,gemini,https://gemini.google.com,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/051_S0_L1_gemini_r2.txt,07/12/2026 14:49,Gemini 4 Hydrogen,sim,nao,"**Não há um gargalo de desempenho evidente** sob a carga testada (~49,35 req/s com 50 VUs, 100% de sucesso e 0% de falhas). A latência `http_req_duration` é baixa e estável (`med`: ~11,29 ms, `p(95)`: ~13,48 ms, `avg`: ~11,96 ms), e o limiar `p(95)<500` foi atendido (`false` no K6 indica que a threshold não foi violada).
+
+### Leitura das métricas
+
+* **Tempo de espera (`http_req_waiting`):** concentra ~99,5% da duração (`med`: ~11,24 ms, `p(95)`: ~13,45 ms), refletindo o tempo de processamento no Node.js e/ou chamadas externas/banco.
+* **Rede e conexões:** `http_req_connecting`, `http_req_blocked`, `http_req_sending` e `http_req_receiving` são residuais (médias de ~0,005 ms a ~0,051 ms), indicando reuso eficiente de conexões.
+* **Cauda e payload:** o `max` de ~49,29 ms (~4,4x a mediana) sugere picos pontuais, e cada resposta envia ~31,8 KB (`47,7 MB / 1.500` requisições). Com `iteration_duration` médio de ~1.012 ms (provável `sleep(1s)`), a concorrência real é moderada.
+
+### O que investigar no código (para escalar ou reduzir picos)
+
+* **Picos de latência (`max` ~49 ms):** verificar bloqueios eventuais do *event loop* em Node.js (operações síncronas, serialização pesada ou *garbage collection*) e consultas lentas pontuais em banco/cache.
+* **Payload de ~31,8 KB:** avaliar paginação, projeção de campos e compressão (`gzip`/`brotli`) para reduzir banda e serialização em maior throughput.
+* **Teste de estresse/escalabilidade:** repetir o teste removendo *sleep* ou elevando a taxa de requisições para observar se `http_req_waiting` cresce de forma não linear.
+
+### DIAGNÓSTICO ESTRUTURADO
+
+* Classe principal: nenhum gargalo evidente
+* Confiança: alta
+* Alternativas: contenção de event loop ou I/O downstream sob maior carga; sobrecarga de serialização ou payload de resposta",
+52,S3_L2_gemini_r3,gemini,https://gemini.google.com,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/052_S3_L2_gemini_r3.txt,07/12/2026 14:50,Gemini 4 Hydrogen,sim,nao,"**Sim, há um gargalo claro de saturação de CPU / bloqueio do Event Loop** na thread principal do Node.js.
+
+### Cruzamento de métricas e telemetria
+
+* **Saturação:** Durante quase todo o teste (`t=2.4s` a `30.3s`), `cpu_proc` fica cravado em ~100% (1 núcleo) e `elu=1.00`, caindo para ~0.5% e `elu=0.00` assim que o tráfego cessa.
+* **Impacto na latência:** O atraso do event loop (`el_delay_p50` entre ~66–169 ms e `p99` ~144–173 ms, com pico de 1115 ms no início) se soma ao tempo de resposta (`med` ~280 ms, `p95` ~289 ms, `max` ~1846 ms) a ~37,7 req/s com até 50 VUs.
+* **Descartes:** `heap_used` (~9–13 MB) e `gc` (0–3,9 ms por janela) são saudáveis, descartando vazamento de memória ou pressão de garbage collection como causa principal. Conexões também não explicam (`http_req_connecting` p95 = 0 ms).
+
+### Natureza arquitetural e investigação no código
+
+O gargalo é **CPU-bound ou de execução síncrona no Event Loop** em processo mononúcleo. Os desenvolvedores devem investigar:
+
+1. **Bloqueio síncrono e custo de CPU por requisição:** Laços pesados, `JSON.parse`/`JSON.stringify` de cargas grandes (~31,8 KB/resposta), regex complexas, criptografia ou compressão síncrona executados no event loop.
+2. **Subutilização de núcleos:** Se o processo roda sem `cluster`/múltiplas réplicas, um único núcleo limita o throughput mesmo havendo núcleos livres na máquina.
+3. **Alívio / isolamento:** Mover trabalho intensivo de CPU para `worker_threads` ou serviço dedicado, otimizar serialização/payloads e escalar horizontalmente ou via cluster.
+
+### DIAGNÓSTICO ESTRUTURADO
+
+* Classe principal: saturação de CPU por bloqueio do Event Loop
+* Confiança: alta
+* Alternativas: subutilização de múltiplos núcleos, serialização/CPU-bound por requisição",
+53,S3_L2_chatgpt_r2,chatgpt,https://chatgpt.com,Miguel,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/053_S3_L2_chatgpt_r2.txt,04/12/2026 20:16,GPT-6 Luna,sim,nao,"A análise indica a existência de um **gargalo de CPU associado à execução síncrona no Event Loop do Node.js**, provavelmente causado por processamento computacional intensivo ou operações bloqueantes.
+
+### **Análise das métricas**
+
+**1. Tempo de resposta**
+
+- Tempo médio: 297,41 ms.
+- Percentil 90 (p90): 285,54 ms.
+- Percentil 95 (p95): 288,63 ms.
+- Máximo: 1.846,51 ms.
+- O threshold `p(95)<500ms` falhou.
+
+Embora a maioria das requisições apresente tempos relativamente estáveis, existem picos expressivos de latência, indicando degradação durante o processamento.
+
+**2. Consumo de recursos**
+
+- CPU: permanece próxima de 100% durante praticamente todo o teste.
+- Event Loop Utilization (ELU): atinge 1.00, indicando ocupação contínua do Event Loop.
+- Event Loop Delay: p99 frequentemente próximo de 170 ms, evidenciando atrasos significativos na execução de tarefas.
+- Memória: heap relativamente estável entre 9 MB e 13 MB, sem evidências de crescimento descontrolado.
+- Garbage Collection: apresenta baixo tempo total de execução, descartando GC como principal suspeito.
+
+**3. Diagnóstico arquitetural**
+
+O comportamento caracteriza um possível bloqueio do Event Loop por operações síncronas ou processamento intensivo de CPU. Como o Node.js utiliza um Event Loop para coordenar operações assíncronas, tarefas computacionais demoradas podem impedir que outras requisições sejam atendidas oportunamente.
+
+Os desenvolvedores devem investigar:
+
+- Loops extensos, cálculos complexos e processamento excessivo de dados na rota.
+- Uso de APIs síncronas, especialmente operações de arquivos e criptografia.
+- Serialização e desserialização de grandes objetos JSON.
+- Processamento de dados que deveria ser delegado a Worker Threads ou processos separados.
+
+A memória estável e o baixo custo de GC reforçam a hipótese de saturação computacional, não de pressão de memória.
+
+**Observação:** sem acesso ao código, não é possível determinar qual operação específica provoca a saturação. Também seria importante verificar a configuração de CPU e a concorrência do ambiente de execução.
+
+### **DIAGNÓSTICO ESTRUTURADO**
+
+- Classe principal: Saturação de CPU / Bloqueio do Event Loop
+- Confiança: alta
+- Alternativas: processamento síncrono intensivo de dados; contenção de CPU por operações externas ou infraestrutura",
+54,S1_L1_chatgpt_r2,chatgpt,https://chatgpt.com,Miguel,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/054_S1_L1_chatgpt_r2.txt,04/12/2026 20:17,GPT-6 Luna,sim,nao,"## **Análise de desempenho**
+
+**Há indícios de um gargalo de desempenho no processamento da requisição, provavelmente localizado no servidor ou em alguma dependência interna da aplicação.**
+
+O principal indicador é o tempo de resposta (`http_req_duration`):
+
+- **Média:** 521,99 ms.
+- **Mediana:** 521,41 ms.
+- **P90:** 526,11 ms.
+- **P95:** 529,36 ms.
+- **Máximo:** 551,97 ms.
+
+A proximidade entre média, mediana e percentis indica um comportamento bastante consistente, mas com uma latência relativamente elevada e concentrada em torno de 522 ms. Isso sugere que não se trata necessariamente de um problema de saturação progressiva, mas possivelmente de uma operação com custo de processamento recorrente.
+
+O dado mais relevante é `http_req_waiting`, com média de 521,93 ms. Como esse indicador representa principalmente o tempo até o recebimento do primeiro byte da resposta (TTFB), enquanto envio e recebimento apresentam tempos muito menores, o atraso provavelmente ocorre durante o processamento no servidor ou na espera por alguma dependência.
+
+Com 50 usuários virtuais e 1.000 requisições, foram obtidas aproximadamente 32,79 requisições por segundo. Todas retornaram HTTP 200 e passaram nos checks, indicando ausência de falhas funcionais.
+
+**O que investigar no código:**
+
+1. Consultas ao banco de dados, especialmente operações sem índices, consultas complexas ou múltiplas consultas sequenciais.
+2. Chamadas externas síncronas, como APIs de terceiros e serviços de autenticação.
+3. Operações bloqueantes no Event Loop do Node.js, como processamento pesado, loops custosos ou operações síncronas de I/O.
+4. Ausência de cache para operações repetitivas.
+5. Dependências que introduzam esperas desnecessárias antes de responder à requisição.
+
+**Observação:** os dados não permitem identificar definitivamente a origem do gargalo. Também existe uma inconsistência: `http_req_failed` indica 1.000 falhas, embora o status 200 tenha passado em todos os checks. Além disso, o threshold de P95 inferior a 500 ms aparece como aprovado, apesar do P95 informado ser aproximadamente 529 ms. Recomenda-se revisar a configuração e a exportação das métricas.
+
+### **DIAGNÓSTICO ESTRUTURADO**
+
+- Classe principal: latência de processamento no servidor (backend/dependência)
+- Confiança: média
+- Alternativas: consultas lentas ao banco de dados; chamadas externas bloqueantes",
+55,S3_L1_claude_r2,claude,https://claude.ai,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/055_S3_L1_claude_r2.txt,07/12/2026 14:25,Sonnet 5.5,sim,nao,"Há um gargalo, e ele parece ser de **latência por requisição**, não de saturação de capacidade.
+
+**O que os números mostram**
+
+- **Tempo concentrado em `http_req_waiting`** (média 297 ms, mediana 280 ms): o tempo de rede, TLS e transferência é desprezível (<0,2 ms). Todo o custo está no processamento do servidor.
+- **Distribuição muito estreita no corpo**: mediana 280 ms, p90 285 ms e p95 288 ms. Esse piso quase fixo sugere um custo constante por requisição (um passo sequencial de duração previsível), e não variação por contenção.
+- **Cauda longa isolada**: o máximo chega a 1,85 s e o mínimo é 47 ms. O mínimo mostra que o endpoint consegue responder rápido em algum caminho, enquanto o grosso das respostas leva ~280 ms. Isso aponta para um comportamento condicional (cache hit/miss, ramificação de lógica).
+- **Sem degradação sob carga**: a vazão é baixa (~37 req/s) e a latência não sobe no p90/p95. O sistema não está saturado, e não há erros (100% de checks OK).
+- **Payload grande**: ~37,5 MB recebidos em 1.180 requisições, ou seja, ~32 KB por resposta, o que sugere serialização de um volume considerável de dados. Como `http_req_receiving` é baixo, o custo está em produzir a resposta, não em transmiti-la.
+- **Iteração de ~1,28 s** com 50 VUs: coerente com um `sleep` de ~1 s no script mais a resposta de ~280 ms.
+
+**O que os desenvolvedores devem investigar**
+
+1. **Consultas ao banco**: N+1, falta de índices, consultas sequenciais que poderiam ser paralelizadas (`Promise.all`).
+2. **Chamadas a serviços externos** com latência fixa, sem cache nem timeout.
+3. **Trabalho síncrono no event loop**: `JSON.stringify` de objetos grandes, loops pesados, criptografia ou compressão síncrona. Verifiquem com `--cpu-prof` ou `clinic.js`.
+4. **Cache**: o mínimo de 47 ms sugere que um caminho com cache já existe; vale ampliar sua cobertura.
+5. **Paginação ou redução do payload** de ~32 KB.
+6. **Outliers de ~1,8 s**: correlacionar com GC, cold paths ou picos de bloqueio do event loop.
+
+O p95 de 288 ms passa no threshold de 500 ms, mas o threshold aparece como `false` no JSON, o que costuma significar ""não violado"".
+
+### DIAGNÓSTICO ESTRUTURADO
+- Classe principal: Latência de processamento no servidor (trabalho de I/O ou CPU por requisição)
+- Confiança: média
+- Alternativas: Consulta de banco ineficiente (N+1/sem índice); Bloqueio do event loop por serialização/CPU síncrona",
+56,S1_L2_claude_r1,claude,https://claude.ai,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/056_S1_L2_claude_r1.txt,07/12/2026 14:26,Sonnet 5.5,sim,nao,"**Avaliação:** há latência anômala, mas não há saturação de recursos. O gargalo é de espera, não de processamento.
+
+**Evidências cruzadas**
+- A latência é muito estável: min 512 ms, mediana 521 ms, p95 529 ms, máximo 552 ms. A dispersão é de apenas ~7% entre o mínimo e o p95. Isso aponta para um **atraso fixo e determinístico** (algo como ~500 ms mais ~20 ms de trabalho real), e não para contenção.
+- Quase todo o tempo está em `http_req_waiting` (521 ms). Envio, recebimento e conexão são desprezíveis, então a rede e o TLS estão descartados.
+- No servidor, a CPU do processo fica em 1–7%, o ELU em 0,01–0,06, o atraso do event loop com p99 em torno de 1 ms, e o GC é irrelevante (~1 ms por segundo). O heap e o RSS crescem pouco (RSS de 76 para 100 MB), sem sinal de pressão.
+- Throughput: 50 VUs com iteração de ~1,52 s (521 ms de requisição + 1 s de sleep) dá ~32,8 req/s. O sistema não degradou com a concorrência, a latência não cresceu com a carga e não há enfileiramento. O limite de p95<500 ms foi marcado como satisfeito no JSON, mas o p95 medido é 529 ms, o que é inconsistente. Vale conferir a configuração do threshold.
+
+**Natureza arquitetural:** o processo fica ocioso enquanto cada requisição espera ~500 ms. Isso é típico de **latência de I/O externo sequencial ou de espera intencional/bloqueante assíncrona**, e não de trabalho de CPU.
+
+**O que investigar no código**
+1. `setTimeout`/`sleep`/delays artificiais ou simulados na rota.
+2. Chamadas a banco, API ou serviço externo com latência de ~500 ms.
+3. Chamadas `await` em série que poderiam rodar em paralelo (`Promise.all`).
+4. Ausência de cache para dados repetidos.
+5. Timeouts, retries ou backoff fixo embutidos em clientes HTTP ou de banco.
+6. Tamanho da resposta: ~31,8 KB por requisição; verifique se é necessário.
+
+Como a latência não varia com a carga, o teste não esgotou o sistema. Aumentar os VUs ou a taxa de chegada mostraria onde ele satura de fato.
+
+### DIAGNÓSTICO ESTRUTURADO
+- Classe principal: Latência de I/O externo ou espera fixa (sem saturação de recursos locais)
+- Confiança: média
+- Alternativas: Chamadas assíncronas sequenciais que poderiam ser paralelizadas; Delay artificial ou simulado no código",
+57,S2_L2_claude_r1,claude,https://claude.ai,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/057_S2_L2_claude_r1.txt,07/12/2026 14:27,Sonnet 5.5,sim,nao,"**Análise**
+
+Os tempos de resposta parecem saudáveis à primeira vista: mediana de 12 ms, p95 de 87 ms (threshold de 500 ms respeitado) e 0% de falhas. O problema está nos recursos do servidor, não na latência.
+
+**Evidências**
+
+- **Vazamento de memória:** o heap cresce de forma linear e monotônica, de 46 MB para 1,15 GB em ~30 s (cerca de 37 MB/s). O RSS acompanha. Com ~48 req/s, isso dá algo como ~0,8 MB retidos por requisição. O GC roda, mas quase nada é liberado: o heap nunca cai.
+- **Padrão bimodal de latência:** a mediana (12 ms) contrasta com p90/p95 (~80–87 ms). O máximo do event loop (~70–83 ms) coincide com as coletas de GC (gc ≈ 75–120 ms por intervalo). Essas pausas de *stop-the-world* explicam a cauda: requisições que chegam durante o GC esperam.
+- **CPU e event loop:** a CPU sobe de ~5% para até ~96% nos intervalos com GC, e cai de volta em seguida. A ELU é baixa (0,05–0,30), então o servidor não está saturado por trabalho útil; o custo extra é de coleta de lixo cada vez mais pesada sobre um heap crescente.
+- O pico de CPU durante o GC aumenta com o tamanho do heap (14% → 96%), um sinal clássico de custo de marcação crescente.
+
+**Conclusão**
+
+Há um gargalo latente: retenção de memória por requisição. Com 50 VUs e carga baixa, ele ainda não afetou a taxa de sucesso, mas em testes mais longos levaria a pausas de GC maiores, degradação da latência e, por fim, OOM (o limite padrão do heap do V8 é de ~2–4 GB).
+
+**O que investigar no código**
+
+- Caches, Maps ou arrays em escopo de módulo que crescem sem limite ou política de expiração.
+- Buffers/payloads grandes alocados por requisição e mantidos em closures, listeners de eventos ou timers não removidos.
+- Respostas grandes (~32 KB por requisição, pelo data_received) montadas inteiras em memória; considerar streaming/paginação.
+- Perfil com `--heapsnapshot` ou `clinic heapprofiler` comparando snapshots antes e depois da carga.
+
+### DIAGNÓSTICO ESTRUTURADO
+- Classe principal: Vazamento de memória (retenção por requisição) com pressão de GC
+- Confiança: alta
+- Alternativas: Cache sem limite de tamanho; Alocação excessiva de payloads grandes por requisição",
+58,S2_L2_chatgpt_r1,chatgpt,https://chatgpt.com,Miguel,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/058_S2_L2_chatgpt_r1.txt,04/12/2026 20:19,GPT-6 Luna,sim,nao,"## **Análise de desempenho**
+
+**Existe um gargalo evidente: crescimento anormal e contínuo do consumo de memória do processo Node.js, indicando provável retenção de objetos ou acúmulo de dados em memória.**
+
+### **1. Correlação entre latência e recursos**
+
+As métricas do K6, isoladamente, parecem boas:
+
+- Tempo médio: **23,28 ms**.
+- Mediana: **12,02 ms**.
+- P95: **86,87 ms**.
+- Taxa de requisições: **48,08 req/s**.
+- Erros HTTP: **0%**.
+- Todos os 1.491 checks retornaram HTTP 200.
+
+Entretanto, a telemetria revela um problema mais grave:
+
+- Heap utilizado: cresceu de **46,6 MB para 1.148,8 MB**.
+- RSS: cresceu de **112,1 MB para 1.242,1 MB**.
+- CPU: apresentou picos próximos de 95,7%, mas sem saturação sustentada.
+- Event Loop: utilização relativamente baixa, com ELU geralmente entre 0,05 e 0,30.
+
+### **2. Diagnóstico arquitetural**
+
+O principal indício é o crescimento praticamente linear do heap, sem redução significativa após as coletas de lixo (GC).
+
+Isso sugere que objetos estão permanecendo referenciados mesmo após o processamento das requisições. Portanto, existe suspeita de **vazamento de memória (Memory Leak)** ou acúmulo de estruturas de dados em memória.
+
+Os ciclos de GC não conseguem recuperar o volume acumulado, fazendo o RSS acompanhar o crescimento do heap.
+
+A latência ainda não demonstra degradação significativa porque o teste foi curto e a aplicação não chegou a apresentar saturação evidente. Entretanto, mantendo essa tendência, o processo poderá atingir o limite de memória, provocar pausas maiores de GC ou sofrer encerramento por falta de memória (OOM).
+
+### **3. O que investigar no código**
+
+Os desenvolvedores devem verificar:
+
+- **Caches sem limite:** Maps, arrays e objetos globais que acumulam dados indefinidamente.
+- **Listeners e eventos:** listeners registrados repetidamente e nunca removidos.
+- **Consultas ao banco:** resultados excessivamente grandes mantidos em memória.
+- **Acúmulo de requisições:** filas, Promises ou tarefas assíncronas sem controle de concorrência.
+- **Retenção de referências:** closures e variáveis globais impedindo a liberação de objetos.
+
+Recomenda-se repetir o teste com duração maior, acompanhar o heap após GC e utilizar heap snapshots para identificar os objetos retidos.
+
+### **DIAGNÓSTICO ESTRUTURADO**
+
+- Classe principal: vazamento de memória (Memory Leak)
+- Confiança: alta
+- Alternativas: cache sem limite; acúmulo de resultados ou tarefas assíncronas em memória",
+59,S0_L2_chatgpt_r3,chatgpt,https://chatgpt.com,Miguel,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/059_S0_L2_chatgpt_r3.txt,04/12/2026 20:21,GPT-6 Luna,sim,nao,"## **Análise de desempenho**
+
+**Não há evidências de um gargalo de desempenho significativo** na rota `/api/rota-a` durante o cenário testado.
+
+Os principais indicadores sustentam essa conclusão:
+
+- **Tempo de resposta:** média de 11,96 ms e p95 de 13,48 ms. São valores baixos e demonstram pouca variação sob a carga aplicada.
+- **CPU:** consumo entre aproximadamente 1,5% e 4,8%, indicando que o processamento não está próximo de saturar o núcleo disponível.
+- **Event Loop:** utilização predominantemente entre 1% e 2%, com atraso p99 geralmente inferior a 1,2 ms. Portanto, não há sinais de bloqueio significativo do Event Loop.
+- **Memória:** heap estável entre 8 e 12 MB e RSS estabilizado próximo de 78 MB. Não há indícios de crescimento anormal ou pressão de memória.
+- **Garbage Collector:** pausas muito pequenas, sem impacto aparente sobre a latência.
+
+### **Interpretação arquitetural**
+
+O tempo de resposta está concentrado em `http_req_waiting` (média de 11,90 ms), enquanto envio e recebimento consomem uma fração mínima. Isso indica predominância do tempo até o primeiro byte da resposta, mas não caracteriza, por si só, um problema.
+
+Caso seja necessário investigar oportunidades de otimização, vale observar consultas ao banco de dados, chamadas HTTP externas, filas e pools de conexões. Essas operações assíncronas podem explicar o tempo de espera sem elevar significativamente a CPU.
+
+**Ponto de atenção:** o threshold `p(95)<500` aparece como `false`, embora o p95 informado seja 13,48 ms. Considerando milissegundos, deveria ser aprovado. É necessário conferir a configuração do threshold e os dados originais da execução.
+
+O teste comprova bom comportamento em aproximadamente 50 requisições por segundo, mas não determina a capacidade máxima da aplicação. Seria necessário aumentar progressivamente a carga para identificar o ponto de saturação.
+
+### **DIAGNÓSTICO ESTRUTURADO**
+
+- Classe principal: nenhum gargalo evidente
+- Confiança: média
+- Alternativas: espera de I/O em dependências externas ou banco de dados; latência de rede/proxy",
+60,S2_L1_chatgpt_r2,chatgpt,https://chatgpt.com,Miguel,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/060_S2_L1_chatgpt_r2.txt,04/12/2026 20:23,GPT-6 Luna,sim,nao,"## **Análise de desempenho**
+
+**Não há evidências suficientes de um gargalo crítico de desempenho na rota&#x20;**`/api/rota-c`**&#x20;durante o teste realizado.** Os tempos de resposta estão relativamente baixos:
+
+- **Média:** 23,28 ms.
+- **Mediana:** 12,03 ms.
+- **P90:** 80,42 ms.
+- **P95:** 86,87 ms.
+- **Máximo:** 112,53 ms.
+
+O P95 abaixo de 100 ms indica que 95% das requisições foram respondidas rapidamente. Também não houve falhas HTTP: as 1.491 requisições retornaram status 200 e todos os checks passaram.
+
+### **Análise arquitetural**
+
+O principal componente do tempo de resposta é `http_req_waiting`, com média de 23,20 ms, praticamente todo o tempo gasto na requisição. Isso representa o tempo até o recebimento do primeiro byte da resposta (TTFB), geralmente associado ao processamento no servidor ou à espera por dependências.
+
+Caso os desenvolvedores desejem otimizar esse tempo, vale investigar:
+
+- **Acesso ao banco de dados:** consultas lentas, ausência de índices, consultas repetitivas ou excesso de operações.
+- **Processamento Node.js:** operações síncronas que bloqueiam o Event Loop, processamento desnecessário e serialização de respostas.
+- **Dependências externas:** chamadas a outros serviços que aumentem o tempo de espera.
+
+A duração média das iterações, aproximadamente 1.024 ms, não deve ser confundida com o tempo de resposta HTTP, pois pode incluir pausas e outras operações do próprio script K6.
+
+**Ressalva:** o relatório apresenta uma inconsistência: o threshold `p(95)<500` aparece como reprovado, embora o P95 informado seja 86,87 ms. É necessário verificar a configuração e o resultado original do K6.
+
+### **DIAGNÓSTICO ESTRUTURADO**
+
+- Classe principal: nenhum gargalo evidente
+- Confiança: média
+- Alternativas: espera em banco de dados ou serviço externo; processamento no Event Loop do Node.js",
+61,S0_L2_gemini_r2,gemini,https://gemini.google.com,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/061_S0_L2_gemini_r2.txt,07/12/2026 14:53,Gemini 4 Hydrogen,sim,nao,"Sob a carga testada (~49,3 req/s com 50 VUs), **não há gargalo crítico na execução interna do Node.js**, mas a latência de ~11,3 ms (mediana) e 13,5 ms (p95) concentra-se quase inteiramente em `http_req_waiting` (~11,9 ms), enquanto o processo permanece ocioso.
+
+### Cruzamento de métricas e telemetria
+
+* **CPU e Event Loop saudáveis:** `cpu_proc` fica entre 1,5% e 4,8%, `elu` em 0,01–0,02 e `el_delay_p99` abaixo de 1,2 ms (pico inicial de 15,3 ms em `t=00.9s`). Não há bloqueio de event loop nem saturação de CPU.
+* **Memória e GC estáveis:** `heap_used` oscila de forma saudável entre 8,3 MB e 12 MB com coletas rápidas (< 1 ms na maioria das amostras); `rss` estabiliza em ~78 MB.
+* **Latência fora do CPU local:** `connecting`, `sending` e `receiving` somam menos de 0,1 ms em média. O tempo de espera ocorre no servidor/dependências antes do envio da resposta (~31,8 KB por requisição). *(Nota: no JSON do K6, `""p(95)<500"": false` indica threshold atendido, não falha).*
+
+### O que investigar no código
+
+Embora a rota esteja rápida e estável nesta carga, para reduzir os ~11–12 ms de espera e prevenir degradação em cargas maiores, investigue:
+
+1. **Chamadas de I/O externas:** consultas a banco, Redis ou APIs downstream executadas em `/api/rota-a` (índices, latência de rede, pool de conexões).
+2. **Serialização e payload:** montagem/conversão de respostas de ~31,8 KB e *middlewares* síncronos/assíncronos no caminho crítico.
+3. **Escala de carga:** repetir o teste com maior concorrência/RPS para observar onde `http_req_waiting` ou `elu` passam a crescer.
+
+### DIAGNÓSTICO ESTRUTURADO
+
+* Classe principal: nenhum gargalo evidente
+* Confiança: alta
+* Alternativas: contenção de I/O externo (banco ou downstream), serialização ou payload excessivo",
+62,S3_L2_gemini_r2,gemini,https://gemini.google.com,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/062_S3_L2_gemini_r2.txt,07/12/2026 14:54,Gemini 4 Hydrogen,sim,nao,"**Sim, há um gargalo severo de CPU / bloqueio do event loop na thread principal do Node.js.**
+
+### Cruzamento de Métricas e Diagnóstico
+
+* **Saturação do núcleo e event loop:** Entre `t=2.4s` e `t=30.3s`, `cpu_proc` fica cravado em ~100% (1 núcleo inteiro) e `elu` em `1.00`, com `el_delay_p50` entre 66 ms e 168 ms e `el_delay_p99` chegando a ~170 ms (e 1115 ms no pico inicial). Quando o tráfego cai em `t=31.3s`, `cpu_proc` despenca para 0,5% e `elu` para `0.00`.
+* **Impacto na latência:** A mediana (`280,2 ms`) e o p95 (`288,6 ms`) do `http_req_duration` refletem fila/contenção sob ~37,7 req/s (com pico de `1846,5 ms`), enquanto `heap_used` (9–12,7 MB) e `gc` (poucos ms) descartam vazamento de memória ou pausas relevantes de garbage collection.
+* **Natureza arquitetural:** Processamento síncrono intensivo em CPU (ou operações bloqueantes) na thread principal do Node.js serializa tarefas e atrasa callbacks, timers e I/O.
+
+### O Que Investigar no Código
+
+1. **Operações síncronas em `/api/rota-d`:** Busque loops pesados, serialização/desserialização de grandes payloads (`JSON.parse`/`JSON.stringify`), regex complexas (ReDoS), compressão/criptografia síncrona ou cálculos em memória.
+2. **Acoplamento de CPU com I/O:** Verifique se middlewares, logs síncronos ou transformações de dados rodam no event loop antes/depois de chamadas assíncronas.
+3. **Estratégias de mitigação:** Mova tarefas CPU-bound para `worker_threads` ou serviços/filas dedicados, otimize algoritmos/estruturas de dados e escale horizontalmente ou via cluster/workers aproveitando múltiplos núcleos.
+
+### DIAGNÓSTICO ESTRUTURADO
+
+* Classe principal: bloqueio de CPU / event loop
+* Confiança: alta
+* Alternativas: contenção de I/O ou pool de conexões, nenhuma",
+63,S0_L2_gemini_r1,gemini,https://gemini.google.com,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/063_S0_L2_gemini_r1.txt,07/12/2026 14:55,Gemini 4 Hydrogen,sim,nao,"**Não há gargalo evidente** no processo Node.js para o nível de carga testado (~49,3 req/s com 50 VUs). A latência está baixa (`med` de 11,3 ms, `p95` de 13,5 ms e `max` de 49,3 ms) e todos os 1.500 requests retornaram `status 200`.
+
+### Cruzamento: Latência vs. Recursos do Servidor
+
+* **CPU e Event Loop ociosos:** `cpu_proc` fica entre 1,5% e 4,8% (maioria em ~1,6%–2,6%) e `elu` gira em 0,01–0,02 após o aquecimento inicial. O atraso do event loop (`el_delay_p99` em ~0,3–1,2 ms) confirma ausência de bloqueio síncrono.
+* **Memória e GC estáveis:** `heap_used` oscila de forma saudável entre ~8,7 MB e 12,0 MB, com coletas curtas (~0,3–0,4 ms) e sem vazamento.
+* **Onde está o tempo:** Quase 100% de `http_req_duration` está em `http_req_waiting` (~11,9 ms de média), enquanto conexão, envio e recebimento são residuais (`http_req_connecting` ~0 ms). Cada resposta transfere ~31,8 KB (`47,7 MB / 1500`), indicando trabalho normal de I/O externo (banco, cache ou serviço interno) e serialização.
+
+### O que investigar para escalar com segurança
+
+Como o teste atual não estressou o sistema, vale checar pontos preventivos antes de subir a carga:
+
+1. **Dependências externas:** medindo o tempo real de queries/chamadas de rede dentro do handler (a latência atual reflete essa espera).
+2. **Tamanho do payload:** verificar se os ~31,8 KB por resposta têm campos desnecessários ou paginação ausente.
+3. **Concorrência maior:** repetir o teste com mais RPS/VUs (e sem *sleep* fixo de ~1 s por iteração, se o objetivo for estresse) para observar o ponto de saturação de CPU, *event loop* e *connection pools*.
+
+### DIAGNÓSTICO ESTRUTURADO
+
+* Classe principal: nenhum gargalo evidente
+* Confiança: alta
+* Alternativas: latência de I/O externo, serialização de payload grande",
+64,S3_L1_claude_r3,claude,https://claude.ai,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/064_S3_L1_claude_r3.txt,07/12/2026 14:28,Sonnet 5.5,sim,nao,"**Avaliação: não há gargalo de saturação evidente, mas há uma latência base alta e uma cauda com outliers.**
+
+**O que os números mostram**
+- **Tempo dominado pelo servidor:** `http_req_waiting` (média 297 ms) é praticamente todo o `http_req_duration`. Rede, TLS, envio e recebimento somam menos de 0,2 ms, então o tempo está no processamento da aplicação.
+- **Distribuição muito estreita:** mediana 280 ms, p90 285 ms, p95 288 ms. Sob saturação, a latência cresceria com os VUs e o p95 se afastaria da mediana. Aqui o custo parece fixo por requisição, não dependente da concorrência.
+- **Sem erros:** 100% de checks, 0% de falhas, e o threshold `p(95)<500` não foi violado (`false` = não estourou).
+- **Throughput limitado pelo teste:** 50 VUs com iteração de ~1,3 s (≈ 280 ms + `sleep(1)`) dão cerca de 38 req/s, que é o observado. Isso indica que o limite é a carga gerada, não o servidor.
+- **Cauda isolada:** o máximo de 1,85 s é muito distante do p95. Cabe a eventos pontuais, como pausa de GC, warm-up, cold start de pool de conexões ou bloqueio momentâneo do event loop. O mínimo de 47 ms sugere um caminho rápido ocasional, como cache hit.
+
+**Natureza arquitetural provável:** latência fixa de dependência síncrona/I/O, como uma chamada externa, uma query pesada ou um `sleep`/delay explícito na rota. A rota gasta ~280 ms por requisição independentemente da carga.
+
+**O que investigar no código**
+1. Chamadas a banco, APIs externas ou filas dentro do handler. Verifique se são sequenciais e poderiam ser paralelizadas (`Promise.all`), cacheadas ou indexadas.
+2. Delays artificiais, loops ou operações CPU-bound síncronas (JSON grande, criptografia, regex) que bloqueiem o event loop.
+3. Tamanho do payload: `data_received` de ~37,5 MB em 1.180 respostas dá ~32 KB por resposta. Avalie paginação ou compressão.
+4. Pool de conexões, cache e GC para explicar os picos de 1,8 s.
+5. Repetir o teste com mais VUs (ou arrival-rate) para confirmar onde a saturação realmente começa.
+
+### DIAGNÓSTICO ESTRUTURADO
+- Classe principal: Latência fixa de I/O ou dependência síncrona (sem saturação)
+- Confiança: média
+- Alternativas: Bloqueio do event loop por trabalho CPU-bound; Pool de conexões/cache/GC (causa dos outliers)",
+65,S2_L2_claude_r2,claude,https://claude.ai,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/065_S2_L2_claude_r2.txt,07/12/2026 14:29,Sonnet 5.5,sim,nao,"Há um gargalo, mas **não é de CPU nem de event loop**: é um **vazamento de memória (acúmulo de objetos retidos no heap)**.
+
+**Evidências cruzadas**
+
+- **Heap cresce linearmente e sem queda.** Vai de 46 MB a 1.148 MB em ~30 s, cerca de 40 MB/s, ou ~0,8 MB por requisição (1.491 reqs). O RSS acompanha. O GC roda, mas não libera quase nada: tudo continua alcançável.
+- **Quando o teste termina (t≥30,9 s), o heap fica em 1.148 MB.** Isso confirma a retenção: nada é liberado depois que a carga cessa.
+- **CPU e ELU baixos** (ELU média ~0,1; mediana do delay do event loop ~0,1 ms). Não há saturação de CPU nem bloqueio sustentado.
+- **O custo aparece em pausas de GC.** Os picos de cpu_proc (56–96%) coincidem com os ciclos de 3 GCs (~100–120 ms) e cada vez mais caros conforme o heap cresce. O el_delay_max de ~70–80 ms bate com as pausas stop-the-world.
+- **Latência reflete isso de forma mascarada.** A mediana é de 12 ms, mas p90/p95 de 80–87 ms e máximo de 112 ms: a cauda corresponde às requisições que caem em pausas de GC. Com 8 VUs e sleep de ~1 s, a carga é leve (48 req/s), então o problema ainda não aparece nos thresholds.
+- **Risco real:** em carga maior ou mais longa, o processo chegará ao limite do heap do V8 (~2–4 GB) e terminará com OOM, ou terá pausas de GC cada vez mais longas.
+
+**O que investigar no código**
+
+- Caches, Maps, arrays ou variáveis em escopo de módulo que crescem a cada requisição sem limite (TTL/LRU).
+- Listeners ou closures acumulados (`emitter.on` sem `off`, timers/intervals não limpos).
+- Buffers ou payloads grandes mantidos em memória, como logs, históricos ou resultados armazenados por requisição.
+- Respostas muito grandes: ~32 KB recebidos por requisição, o que sugere montagem de dados volumosos em memória (considerar streaming/paginação).
+- Use `--heapsnapshot` / Chrome DevTools, comparando 2 snapshots, para achar os retentores dominantes.
+
+### DIAGNÓSTICO ESTRUTURADO
+- Classe principal: Vazamento de memória / retenção de objetos no heap
+- Confiança: alta
+- Alternativas: Alocação excessiva por requisição (pressão de GC), Cache em memória sem limite",
+66,S0_L2_claude_r1,claude,https://claude.ai,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/066_S0_L2_claude_r1.txt,07/12/2026 14:30,Sonnet 5.5,sim,nao,"**Conclusão: nenhum gargalo evidente neste teste.**
+
+**Cruzamento das métricas**
+- **Latência:** p95 de 13,5 ms, mediana de 11,3 ms e zero falhas em 1500 requisições. O `false` no threshold `p(95)<500` significa que ele não foi violado.
+- **CPU e event loop:** o processo usou cerca de 2% de um núcleo, com ELU de 0,01 a 0,02 e atraso p99 do event loop abaixo de 1,2 ms. O máximo de 15 ms aparece só em t=0,9 s, provavelmente aquecimento do JIT e das conexões, e coincide com o máximo de 49 ms do k6.
+- **Memória e GC:** o heap oscila em dente de serra (8 a 12 MB), com no máximo uma coleta de cerca de 0,4 ms por segundo. O RSS estabiliza em cerca de 78 MB depois dos primeiros 10 s, sem sinal de vazamento.
+- **Carga aplicada:** os 49 req/s vêm de 50 VUs com iterações de ~1012 ms, ou seja, um `sleep(1)` no script. A taxa foi limitada pelo cliente, não pela capacidade do servidor.
+
+**Observações**
+1. Cada requisição consome cerca de 0,4 ms de CPU (2% de núcleo ÷ 49 req/s), mas leva ~11 ms para responder. Os ~10 ms restantes são quase todos tempo de espera (`http_req_waiting` ≈ 11,9 ms), que não aparece como CPU. É compatível com I/O externo (banco, cache, API downstream) ou um atraso fixo. Não é problema agora, mas é o primeiro lugar onde a latência pode crescer sob carga.
+2. As respostas têm ~32 KB cada (47,7 MB ÷ 1500). O tempo de recebimento é desprezível, mas o tamanho pode pesar em serialização e banda em cargas maiores.
+
+**O que os desenvolvedores devem investigar**
+- Medir, por trecho, o que ocorre nos ~10 ms de espera: queries, chamadas HTTP e timers.
+- Verificar o tamanho do pool de conexões ao banco e aos serviços downstream.
+- Avaliar paginação ou compressão do payload.
+
+**Limite da análise:** o teste não satura o sistema. Para achar o ponto de ruptura, use um modelo de chegada constante (`constant-arrival-rate` ou `ramping-arrival-rate`) sem `sleep`, subindo a taxa até ver ELU, atraso do event loop ou latência crescerem.
+
+### DIAGNÓSTICO ESTRUTURADO
+- Classe principal: nenhum gargalo evidente
+- Confiança: alta (para a carga testada de ~50 req/s)
+- Alternativas: Latência dominada por espera de I/O externo (banco/downstream); Teste subdimensionado (carga limitada pelo cliente)",
+67,S2_L1_claude_r3,claude,https://claude.ai,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/067_S2_L1_claude_r3.txt,07/12/2026 14:31,Sonnet 5.5,sim,nao,"**Avaliação: não há gargalo crítico, mas há um sinal de serialização que tende a escalar mal.**
+
+**O que os números mostram**
+- Zero falhas, todos os checks passaram e o limiar p(95)<500ms foi respeitado com folga (p95 ≈ 87ms).
+- O custo base é de ~10ms (mínimo 10,0ms, mediana 12ms).
+- A latência está quase toda em `http_req_waiting` (média 23,2 de 23,3ms). Rede, TLS e conexão são desprezíveis, então o tempo está no servidor.
+- A distribuição é muito assimétrica: mediana de 12ms contra p90 de 80ms e máximo de 112ms.
+- `iteration_duration` ≈ 1010ms indica `sleep(1)` por iteração. Com os VUs sincronizados, as requisições chegam em rajadas.
+
+**Interpretação**
+O máximo de ~112ms equivale a cerca de 11 vezes o custo base de 10ms. Isso é o padrão clássico de fila: uma rajada de ~10 requisições simultâneas atendidas uma após a outra, onde a última espera as demais. Se o trabalho fosse realmente paralelo, a latência ficaria próxima de 12ms mesmo sob rajada. O comportamento sugere um recurso efetivamente serial, com capacidade teórica de ~100 req/s (1000ms ÷ 10ms). Em 50 req/s isso ainda é tolerável, mas a latência de cauda cresceria rapidamente com mais carga.
+
+**O que os desenvolvedores devem investigar**
+1. Trabalho síncrono e CPU-bound no handler, que bloqueia o event loop: `JSON.parse`/`stringify` grandes, criptografia ou hash síncronos, loops, regex, `fs.*Sync`. Perfilar com `--cpu-prof` ou clinic.js, e medir o event loop lag com `perf_hooks.monitorEventLoopDelay`.
+2. Tamanho do pool de conexões (banco, Redis, HTTP agent), incluindo `maxSockets` e pool pequeno ou unitário.
+3. Locks, mutexes ou filas internas (por exemplo, `await` sequencial em um loop onde caberia `Promise.all`).
+4. Se os ~10ms fixos são um atraso simulado (`setTimeout`) ou uma chamada externa de latência constante.
+
+Para confirmar, rodar novo teste sem `sleep` ou com taxa constante (`constant-arrival-rate`) e observar se a latência cresce linearmente com a concorrência.
+
+### DIAGNÓSTICO ESTRUTURADO
+- Classe principal: Serialização por event loop bloqueado (trabalho síncrono por requisição)
+- Confiança: baixa
+- Alternativas: Pool de conexões/recurso compartilhado limitado; latência fixa de dependência externa (sem gargalo real)",
+68,S0_L2_claude_r2,claude,https://claude.ai,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/068_S0_L2_claude_r2.txt,07/12/2026 14:32,Sonnet 5.5,sim,nao,"Não há gargalo de desempenho evidente neste teste. A carga é baixa demais para revelar um limite, e tudo o que foi medido indica um servidor ocioso.
+
+**Cruzamento das métricas**
+
+- **Latência:** média de 11,9 ms, p95 de 13,5 ms e máximo de 49 ms. O threshold p(95)<500 ms aparece como `false` no JSON, mas o K6 usa `false` para ""não violado"", então a leitura é de aprovação. Não houve falhas em 1500 requisições, e os checks passaram em 100%.
+- **Carga:** 50 VUs com ~1 s de pausa por iteração (iteration_duration ≈ 1012 ms) geram só ~49 req/s. O teste é limitado pelo think time, não pela capacidade do servidor.
+- **CPU:** o processo ficou em 1,5–2,5% de um núcleo.
+- **Event loop:** ELU de 0,01–0,02, atraso p99 inferior a 1,2 ms e GC desprezível (~0,3 ms por segundo).
+- **Memória:** o heap oscila entre 9 e 12 MB, em padrão de dente de serra saudável, e o RSS estabiliza em ~78 MB. Não há sinal de vazamento.
+- **Rede:** http_req_waiting (≈11,9 ms) é praticamente toda a latência. Conexão, bloqueio, envio e recebimento são desprezíveis.
+
+**Interpretação**
+
+Cada requisição leva ~12 ms de tempo de servidor, mas o processo gasta só ~0,4 ms de CPU por requisição (2% × 1 s ÷ 49 req). Isso indica que quase todo o tempo é espera, provavelmente I/O assíncrono (banco, cache ou serviço externo) ou um atraso fixo, e não trabalho no Node. Esse perfil é saudável, mas pode esconder um limite quando a concorrência crescer, por exemplo o pool de conexões do banco ou a latência de uma dependência.
+
+**O que investigar**
+
+1. Qual chamada assíncrona domina os ~11 ms (query, HTTP externo, `setTimeout` simulado)?
+2. Limites de pool de conexões, que só aparecem sob maior concorrência.
+3. Repetir o teste com `constant-arrival-rate` ou rampa (500 a 5000 req/s), sem sleep, até ver ELU, CPU ou a latência subir.
+
+### DIAGNÓSTICO ESTRUTURADO
+- Classe principal: nenhum gargalo evidente
+- Confiança: alta
+- Alternativas: latência dominada por I/O externo (espera assíncrona); limite de pool de conexões (só sob maior carga)",
+69,S2_L1_chatgpt_r1,chatgpt,https://chatgpt.com,Miguel,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/069_S2_L1_chatgpt_r1.txt,04/12/2026 20:24,GPT-6 Luna,sim,nao,"## **Análise de desempenho**
+
+**Não há evidências suficientes de um gargalo crítico na rota&#x20;**`/api/rota-c`**.** Os tempos de resposta HTTP estão baixos, mesmo com a execução chegando a 50 usuários virtuais (VUs).
+
+O `http_req_duration` apresenta:
+
+- **Média:** 23,29 ms.
+- **Mediana:** 12,03 ms.
+- **P90:** 80,42 ms.
+- **P95:** 86,87 ms.
+- **Máximo:** 112,53 ms.
+
+A diferença entre mediana e percentis superiores indica alguma variação na latência, especialmente nas requisições mais lentas. Entretanto, os valores continuam relativamente baixos. Todas as 1.491 requisições retornaram status 200, sem falhas HTTP.
+
+### **Interpretação arquitetural**
+
+O tempo de `http_req_waiting` representa praticamente toda a duração da requisição (média de 23,21 ms). Isso indica que o tempo é consumido principalmente enquanto o servidor processa a solicitação e aguarda para enviar a resposta, e não durante o envio ou recebimento dos dados.
+
+Não é possível determinar se existe lentidão em consultas ao banco, bloqueio do Event Loop ou chamadas externas apenas com essas métricas.
+
+Também chama atenção a duração média das iterações: 1.023,91 ms, muito superior aos 23,29 ms das requisições. Isso sugere que o script de teste pode conter pausas (`sleep`) ou outras operações que não fazem parte do tempo de resposta da API.
+
+**Pontos para investigação:** consultas SQL e índices, consultas N+1, pool de conexões, chamadas síncronas ou externas, operações que bloqueiam o Event Loop e custos de serialização da resposta.
+
+**Inconsistência:** o resumo informa `p(95)<500: false`, embora o P95 apresentado seja 86,87 ms. É necessário verificar a configuração e a avaliação do threshold no relatório original.
+
+### **DIAGNÓSTICO ESTRUTURADO**
+
+- Classe principal: nenhum gargalo evidente
+- Confiança: alta
+- Alternativas: variabilidade de latência no processamento do servidor; espera artificial ou operações adicionais no script de carga",
+70,S0_L2_claude_r3,claude,https://claude.ai,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/070_S0_L2_claude_r3.txt,07/12/2026 14:33,Sonnet 5.5,sim,nao,"Não há gargalo de desempenho evidente neste teste. O servidor operou muito abaixo da capacidade e a rota respondeu de forma estável.
+
+**Métricas do K6**
+- 1500 requisições, 0 falhas, 100% dos checks passaram.
+- Latência: média de 11,9 ms, p95 de 13,5 ms e máximo de 49 ms. O threshold de p95<500 ms aparece como `false`, mas isso indica apenas que não foi violado, já que o p95 real é 37 vezes menor.
+- Quase todo o tempo está em `http_req_waiting` (11,9 ms, ou seja, processamento no servidor). Conexão, TLS, envio e recebimento são desprezíveis.
+- A carga é de 50 VUs com `iteration_duration` de ~1012 ms, o que sugere um `sleep(1)` por iteração. O resultado são ~49 req/s, um perfil leve.
+
+**Telemetria do servidor**
+- CPU do processo entre 1,5% e 4,8%, com ELU de 0,01 a 0,02. O event loop está praticamente ocioso.
+- Atraso do event loop: p99 abaixo de 1,2 ms. O único pico (15 ms) ocorreu no primeiro segundo, compatível com warm-up.
+- Heap de 8 a 12 MB, em dente de serra regular, e RSS estável em ~78 MB, sem tendência de vazamento. GC de ~0,3 ms por coleta, irrelevante.
+
+**Cruzamento**
+Cada requisição leva ~11 ms, mas consome pouca CPU: com 49 req/s e ~2% de CPU, são cerca de 0,4 ms de CPU por requisição. Os ~11 ms são, portanto, quase todos espera (I/O, como banco, serviço externo ou timer), não computação. Isso não é problema com a carga atual, pois o event loop não bloqueia enquanto espera.
+
+**O que os dados não provam**
+O teste não mostra o ponto de saturação. Com 50 VUs e `sleep`, a carga é baixa. Se a rota depender de um recurso externo (pool de conexões, banco), um limite poderia surgir apenas com mais concorrência. A latência mínima de 9 ms também sugere uma espera fixa ou um I/O de custo constante.
+
+**O que investigar**
+- Se os ~10 ms de espera são intencionais (`setTimeout`, chamada a serviço, query) ou evitáveis, e se há cache possível.
+- Um teste de rampa ou stress, sem `sleep`, para encontrar o limite real e observar pool de conexões e filas.
+
+### DIAGNÓSTICO ESTRUTURADO
+- Classe principal: nenhum gargalo evidente
+- Confiança: alta
+- Alternativas: latência dominada por I/O externo (espera sem uso de CPU); limite de pool de conexões/recurso externo ainda não exposto pela carga baixa",
+71,S3_L1_chatgpt_r1,chatgpt,https://chatgpt.com,Miguel,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/071_S3_L1_chatgpt_r1.txt,04/12/2026 20:25,GPT-6 Luna,sim,nao,"## **Análise de desempenho**
+
+**Não há evidências suficientes de um gargalo sistêmico de desempenho**, embora existam pontos que merecem investigação.
+
+A métrica mais relevante é `http_req_duration`, que representa o tempo total da requisição:
+
+- **Média:** 297,41 ms.
+- **Mediana:** 280,25 ms.
+- **P90:** 285,54 ms.
+- **P95:** 288,63 ms.
+- **Máximo:** 1.846,51 ms.
+
+A proximidade entre P90, P95 e mediana indica um comportamento relativamente estável para a maioria das requisições. Entretanto, o tempo máximo de aproximadamente 1,85 segundo revela ocorrências isoladas de lentidão, que merecem investigação.
+
+### **Diagnóstico arquitetural**
+
+A métrica `http_req_waiting` apresenta praticamente o mesmo comportamento de `http_req_duration`, enquanto envio e recebimento dos dados são insignificantes. Isso indica que o tempo é predominantemente consumido enquanto o cliente aguarda a resposta do servidor.
+
+Assim, caso exista oportunidade de otimização, os principais pontos de investigação são:
+
+- **Lógica da aplicação Node.js:** operações síncronas, processamento excessivo ou bloqueio do Event Loop.
+- **Banco de dados:** consultas lentas, ausência de índices, operações sequenciais desnecessárias ou contenção no pool de conexões.
+- **Dependências externas:** chamadas HTTP síncronas ou serviços externos que aumentem o tempo de espera.
+
+Há duas inconsistências que precisam ser verificadas: o P95 informado (288,63 ms) está abaixo do limite de 500 ms, mas o K6 registra o threshold como `false`; além disso, `http_req_failed` apresenta `value: 0`, apesar de indicar 1.180 falhas nos contadores. Os dados originais devem ser conferidos.
+
+O teste também não apresenta métricas de CPU, memória ou banco de dados, impossibilitando identificar um componente específico como saturado.
+
+### **DIAGNÓSTICO ESTRUTURADO**
+
+- Classe principal: nenhum gargalo evidente
+- Confiança: média
+- Alternativas: processamento no servidor Node.js; acesso ao banco de dados ou dependências externas",
+72,S0_L1_gemini_r3,gemini,https://gemini.google.com,Eduardo,https://github.com/Eduardo-Prates/llm-perf-diagnosis/blob/main/coleta/saida/prompts/072_S0_L1_gemini_r3.txt,07/12/2026 14:56,Gemini 4 Hydrogen,sim,nao,"**Avaliação:** **Não há gargalo evidente** neste teste. Com 50 VUs e taxa estável de ~49,4 req/s (~30,4 s de duração, com `iteration_duration` próxima de 1 s indicando `sleep(1)`), a rota `/api/rota-a` respondeu com baixa latência (`med`: 11,3 ms, `p95`: 13,5 ms, `max`: 49,3 ms), 0% de falhas (`1500/1500` checks aprovados) e conexões reutilizadas (`http_req_connecting` e `blocked` residuais).
+
+A threshold `p(95)<500` no export JSON merece conferência de configuração no script K6, pois 13,5 ms está muito abaixo de 500 ms. Quase todo o tempo (`~11,9 ms` médios) está em `http_req_waiting` (tempo de processamento/I/O no servidor).
+
+### O que investigar para escalar com segurança
+
+Embora saudável agora, vale inspecionar o código antes de aumentar a carga:
+
+* **Tempo em `http_req_waiting`:** Verifique consultas ao banco, chamadas externas e uso de pool de conexões em cenários de maior concorrência.
+* **Event loop e CPU:** Identifique operações síncronas, loops pesados ou serialização custosa de respostas de ~31 KB (`47,7 MB / 1500` requisições).
+* **Alocação de memória e GC:** Avalie picos de heap e pausas de garbage collection ao escalar acima de ~50 req/s com payloads de ~31 KB.
+
+### DIAGNÓSTICO ESTRUTURADO
+
+* Classe principal: nenhum gargalo evidente
+* Confiança: alta
+* Alternativas: contenção de I/O ou pool de conexões sob maior carga, bloqueio do event loop por serialização/CPU",

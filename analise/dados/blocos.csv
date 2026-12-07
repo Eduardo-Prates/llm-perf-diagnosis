@@ -1,0 +1,73 @@
+﻿codigo_cego;id;cenario;nivel;modelo;repeticao;bloco_completo;classe_principal_texto;confianca;confianca_texto;alternativas_texto;palavras
+QXGM;S0_L1_chatgpt_r2;S0;L1;chatgpt;2;sim;nenhum gargalo evidente;alta;alta;"processamento no backend; latência de banco de dados ou serviços externos";276
+EWC6;S0_L1_gemini_r1;S0;L1;gemini;1;sim;nenhum gargalo evidente;alta;alta;contenção de event loop ou I/O sob maior carga, latência de banco ou serialização de payload;261
+F4QR;S1_L2_gemini_r2;S1;L2;gemini;2;sim;I/O externo ou dependência lenta (espera assíncrona);alta;alta;"contenção de pool de conexões; serialização indevida de promessas";269
+N75Q;S1_L2_claude_r3;S1;L2;claude;3;sim;Latência de I/O externo / espera assíncrona (não CPU-bound);média;média;"Delay artificial ou simulado no handler; Chamadas sequenciais que poderiam ser paralelizadas";354
+8YUW;S2_L1_gemini_r3;S2;L1;gemini;3;sim;contenção no event loop ou pool de I/O;média;média;latência variável de consulta/serialização de payload, saturação de recurso externo (DB/cache);296
+AK95;S2_L2_chatgpt_r2;S2;L2;chatgpt;2;sim;vazamento ou retenção excessiva de memória;média;média;"cache sem limites; alocação excessiva por requisição";303
+8S3T;S1_L1_chatgpt_r3;S1;L1;chatgpt;3;sim;latência de processamento no servidor (TTFB);média;média;"consultas ao banco de dados; chamadas externas ou processamento bloqueante";295
+78YD;S1_L1_gemini_r3;S1;L1;gemini;3;sim;latência de I/O externo ou bloqueio no event loop;média;média;contenção de pool de conexões ou CPU síncrona no handler;255
+8MVB;S3_L2_claude_r2;S3;L2;claude;2;sim;Event loop bloqueado por trabalho CPU-bound síncrono (single-thread saturada);alta;alta;"Algoritmo ineficiente (complexidade alta) na própria rota; Falta de escalonamento horizontal (instância única/sem cluster)";391
+YCYN;S1_L1_gemini_r1;S1;L1;gemini;1;sim;espera bloqueante / latência fixa de I/O ou externa;média;média;contenção de CPU / event loop, gargalo de banco de dados;281
+FGXG;S0_L1_claude_r1;S0;L1;claude;1;sim;nenhum gargalo evidente;média;média;saturação do event loop do Node.js (visível apenas sob carga maior), latência de I/O externo (banco/API) sob concorrência;305
+XXE3;S3_L2_gemini_r1;S3;L2;gemini;1;sim;saturação de CPU e bloqueio do event loop;alta;alta;serialização pesada de payload, contenção em thread principal por I/O síncrono;260
+QSLV;S1_L1_claude_r2;S1;L1;claude;2;sim;Latência fixa de I/O externo/espera assíncrona (ex.: delay ou chamada sequencial bloqueante);média;média;"Chamadas sequenciais encadeadas a dependências; Atraso artificial/simulado (sleep/setTimeout)";369
+XUPR;S3_L1_gemini_r2;S3;L1;gemini;2;sim;latência de I/O ou bloqueio do event loop;média;média;contenção de pool de conexões ou gargalo de serialização/GC;242
+Y663;S2_L1_gemini_r2;S2;L1;gemini;2;sim;contenção do event loop / bloqueio de CPU;média;média;contenção de I/O e pool de conexões, pressão de garbage collection;274
+E23G;S2_L2_chatgpt_r3;S2;L2;chatgpt;3;sim;retenção crescente de memória;alta;alta;"cache sem limite; alocação excessiva de objetos em processamento de requisições";353
+HN7F;S0_L1_claude_r3;S0;L1;claude;3;sim;nenhum gargalo evidente;média;média;saturação de CPU/event loop do Node sob carga maior (não exercitada), tamanho/serialização do payload;293
+VXKB;S0_L1_claude_r2;S0;L1;claude;2;sim;nenhum gargalo evidente;média;média;saturação do event loop sob carga maior (não exercitada), I/O de banco de dados com dados em escala real;315
+3R5Z;S1_L1_gemini_r2;S1;L1;gemini;2;sim;latência base em I/O ou espera externa;média;média;bloqueio do event loop por CPU, contenção em pool ou lock;304
+2QYC;S2_L2_gemini_r2;S2;L2;gemini;2;sim;pressão de GC e retenção de memória no heap;alta;alta;vazamento de memória, contenção de CPU por garbage collection;262
+YTVA;S3_L2_claude_r3;S3;L2;claude;3;sim;Saturação da thread principal por trabalho síncrono CPU-bound (event loop bloqueado);alta;alta;"Ausência de paralelismo (processo único, sem cluster/workers); custo de serialização/compressão de payload";406
+X4NZ;S1_L2_chatgpt_r1;S1;L2;chatgpt;1;sim;gargalo de I/O ou dependência externa;média;média;"espera por conexão em pool; latência de serviço externo ou atraso artificial";291
+7VJC;S3_L1_gemini_r1;S3;L1;gemini;1;sim;latência de I/O externo ou contenção no event loop;média;média;contenção de pool de conexões ou GC, serialização de payload excessivo;261
+JGP8;S1_L2_gemini_r3;S1;L2;gemini;3;sim;latência de I/O externo ou dependência downstream;alta;alta;"contenção de pool de conexões ou locks externos; vazamento gradual de memória nativa (RSS)";287
+WKAL;S0_L1_chatgpt_r1;S0;L1;chatgpt;1;sim;nenhum gargalo evidente;média;média;"espera no processamento do backend (TTFB); latência externa ou intermitência pontual";260
+4WP4;S0_L2_chatgpt_r2;S0;L2;chatgpt;2;sim;nenhum gargalo evidente;alta;alta;"I/O externo ou banco de dados; latência de rede";272
+QK4A;S2_L2_gemini_r3;S2;L2;gemini;3;sim;vazamento de memória e pressão de garbage collection;alta;alta;contenção do event loop por carga de CPU, retenção em cache ou pool de recursos;274
+9T69;S1_L2_chatgpt_r3;S1;L2;chatgpt;3;sim;gargalo de I/O (espera por dependência externa);média;média;"latência de infraestrutura/rede; serialização de operações assíncronas";297
+VZVJ;S2_L2_claude_r3;S2;L2;claude;3;sim;Vazamento de memória (retenção ilimitada no heap);alta;alta;"Cache sem limite de tamanho/expiração; Alocação excessiva por requisição (pressão de GC)";336
+J22J;S2_L1_claude_r2;S2;L1;claude;2;sim;Bloqueio do event loop / enfileiramento serial (trabalho síncrono de CPU);média;média;"Pool de conexões/banco limitado; custo de serialização de payload grande (~32 KB)";328
+XSVV;S1_L1_claude_r1;S1;L1;claude;1;sim;Latência fixa de I/O assíncrono (dependência externa ou delay);média;média;"Query de banco com custo constante; Delay artificial/simulado no handler";366
+WRDS;S0_L2_chatgpt_r1;S0;L2;chatgpt;1;sim;nenhum gargalo evidente;média;média;"espera de I/O em dependência externa; limitação do ambiente ou gerador de carga";325
+R84T;S3_L2_claude_r1;S3;L2;claude;1;sim;Bloqueio do event loop por trabalho CPU-bound síncrono (thread única saturada);alta;alta;"Serialização/parsing JSON pesado de payload grande; Capacidade insuficiente (processo único, sem escala horizontal)";367
+Y8Q3;S2_L2_gemini_r1;S2;L2;gemini;1;sim;vazamento de memória e pressão de garbage collection;alta;alta;cache sem limite ou retenção de payloads, contenção no event loop por GC/CPU;282
+HKNA;S3_L1_claude_r1;S3;L1;claude;1;sim;Latência fixa de I/O a jusante (consultas/chamadas sequenciais);baixa;baixa;"Bloqueio do event loop por trabalho CPU-bound/serialização; Contenção de pool de conexões ou pausas de GC (explicando a cauda)";354
+KC44;S1_L2_gemini_r1;S1;L2;gemini;1;sim;espera em dependência externa ou I/O;alta;alta;"contenção de banco ou pool de conexões; vazamento nativo fora do heap (RSS)";279
+4RAK;S2_L1_gemini_r1;S2;L1;gemini;1;sim;latência de cauda intermitente em I/O ou event loop;média;média;"cache miss parcial; serialização de payload grande";262
+YAAL;S3_L1_chatgpt_r2;S3;L1;chatgpt;2;sim;gargalo de espera no processamento do backend (TTFB);média;média;"contenção no banco de dados; bloqueio do Event Loop ou espera por serviços externos";308
+47NH;S1_L1_claude_r3;S1;L1;claude;3;sim;Latência fixa induzida (espera/I/O externo determinístico);média;média;"Dependência externa lenta (I/O síncrono sequencial); Query de banco de custo constante";367
+PUC5;S1_L2_chatgpt_r2;S1;L2;chatgpt;2;sim;espera de I/O (dependência externa ou banco de dados);média;média;"saturação do pool de conexões; latência de rede ou serviço externo";322
+ZKF7;S2_L1_claude_r1;S2;L1;claude;1;sim;Contenção intermitente (cauda de latência bimodal);baixa;baixa;"Bloqueio do event loop; Espera em pool de conexões/cache";345
+7CN4;S1_L2_claude_r2;S1;L2;claude;2;sim;Latência de I/O ou dependência externa (espera fixa, sem saturação local);média;média;"Delay artificial (sleep/timeout) no código; Chamadas sequenciais ao banco ou serviço sem paralelismo";395
+CNDE;S2_L1_chatgpt_r3;S2;L1;chatgpt;3;sim;nenhum gargalo evidente;média;média;"processamento no servidor ou dependências externas; contenção intermitente sob carga";274
+96SU;S3_L1_chatgpt_r3;S3;L1;chatgpt;3;sim;gargalo de processamento interno do servidor;média;média;"contenção no banco de dados; operações bloqueantes no event loop";262
+XMFW;S0_L2_gemini_r3;S0;L2;gemini;3;sim;nenhum gargalo evidente;alta;alta;contenção de I/O externo, saturação de banco ou dependência downstream;290
+SWL9;S0_L1_chatgpt_r3;S0;L1;chatgpt;3;sim;nenhum gargalo evidente;média;média;nenhuma;264
+QRKV;S1_L1_chatgpt_r1;S1;L1;chatgpt;1;sim;gargalo de latência no processamento do servidor (TTFB);média;média;"espera em dependência externa/banco de dados; bloqueio do Event Loop por processamento síncrono";291
+VKCU;S3_L2_chatgpt_r1;S3;L2;chatgpt;1;sim;CPU-bound / saturação do Event Loop;alta;alta;"limitação de CPU do container; processamento local intensivo em dependência interna";296
+YV83;S3_L1_gemini_r3;S3;L1;gemini;3;sim;latência de I/O ou dependência externa com contenção pontual;média;média;"bloqueio do event loop / serialização de payload; contenção de pool de conexões ou locks";246
+83T6;S3_L2_chatgpt_r3;S3;L2;chatgpt;3;sim;saturação de CPU / bloqueio do Event Loop;alta;alta;"processamento síncrono intensivo; consultas ou transformações computacionalmente custosas";343
+PMWP;S0_L1_gemini_r2;S0;L1;gemini;2;sim;nenhum gargalo evidente;alta;alta;"contenção de event loop ou I/O downstream sob maior carga; sobrecarga de serialização ou payload de resposta";261
+GY7C;S3_L2_gemini_r3;S3;L2;gemini;3;sim;saturação de CPU por bloqueio do Event Loop;alta;alta;subutilização de múltiplos núcleos, serialização/CPU-bound por requisição;257
+JANJ;S3_L2_chatgpt_r2;S3;L2;chatgpt;2;sim;Saturação de CPU / Bloqueio do Event Loop;alta;alta;"processamento síncrono intensivo de dados; contenção de CPU por operações externas ou infraestrutura";329
+LJF5;S1_L1_chatgpt_r2;S1;L1;chatgpt;2;sim;latência de processamento no servidor (backend/dependência);média;média;"consultas lentas ao banco de dados; chamadas externas bloqueantes";334
+7TUL;S3_L1_claude_r2;S3;L1;claude;2;sim;Latência de processamento no servidor (trabalho de I/O ou CPU por requisição);média;média;"Consulta de banco ineficiente (N+1/sem índice); Bloqueio do event loop por serialização/CPU síncrona";388
+YUQY;S1_L2_claude_r1;S1;L2;claude;1;sim;Latência de I/O externo ou espera fixa (sem saturação de recursos locais);média;média;"Chamadas assíncronas sequenciais que poderiam ser paralelizadas; Delay artificial ou simulado no código";379
+P5TH;S2_L2_claude_r1;S2;L2;claude;1;sim;Vazamento de memória (retenção por requisição) com pressão de GC;alta;alta;"Cache sem limite de tamanho; Alocação excessiva de payloads grandes por requisição";369
+4N49;S2_L2_chatgpt_r1;S2;L2;chatgpt;1;sim;vazamento de memória (Memory Leak);alta;alta;"cache sem limite; acúmulo de resultados ou tarefas assíncronas em memória";361
+BDEH;S0_L2_chatgpt_r3;S0;L2;chatgpt;3;sim;nenhum gargalo evidente;média;média;"espera de I/O em dependências externas ou banco de dados; latência de rede/proxy";305
+65P5;S2_L1_chatgpt_r2;S2;L1;chatgpt;2;sim;nenhum gargalo evidente;média;média;"espera em banco de dados ou serviço externo; processamento no Event Loop do Node.js";266
+8XR7;S0_L2_gemini_r2;S0;L2;gemini;2;sim;nenhum gargalo evidente;alta;alta;contenção de I/O externo (banco ou downstream), serialização ou payload excessivo;272
+XN3M;S3_L2_gemini_r2;S3;L2;gemini;2;sim;bloqueio de CPU / event loop;alta;alta;contenção de I/O ou pool de conexões, nenhuma;248
+A2R3;S0_L2_gemini_r1;S0;L2;gemini;1;sim;nenhum gargalo evidente;alta;alta;latência de I/O externo, serialização de payload grande;280
+A8DY;S3_L1_claude_r3;S3;L1;claude;3;sim;Latência fixa de I/O ou dependência síncrona (sem saturação);média;média;"Bloqueio do event loop por trabalho CPU-bound; Pool de conexões/cache/GC (causa dos outliers)";358
+CR2N;S2_L2_claude_r2;S2;L2;claude;2;sim;Vazamento de memória / retenção de objetos no heap;alta;alta;Alocação excessiva por requisição (pressão de GC), Cache em memória sem limite;362
+HW6L;S0_L2_claude_r1;S0;L2;claude;1;sim;nenhum gargalo evidente;alta;alta (para a carga testada de ~50 req/s);"Latência dominada por espera de I/O externo (banco/downstream); Teste subdimensionado (carga limitada pelo cliente)";387
+Z8ME;S2_L1_claude_r3;S2;L1;claude;3;sim;Serialização por event loop bloqueado (trabalho síncrono por requisição);baixa;baixa;"Pool de conexões/recurso compartilhado limitado; latência fixa de dependência externa (sem gargalo real)";341
+9N9C;S0_L2_claude_r2;S0;L2;claude;2;sim;nenhum gargalo evidente;alta;alta;"latência dominada por I/O externo (espera assíncrona); limite de pool de conexões (só sob maior carga)";347
+CU4V;S2_L1_chatgpt_r1;S2;L1;chatgpt;1;sim;nenhum gargalo evidente;alta;alta;"variabilidade de latência no processamento do servidor; espera artificial ou operações adicionais no script de carga";281
+9QNU;S0_L2_claude_r3;S0;L2;claude;3;sim;nenhum gargalo evidente;alta;alta;"latência dominada por I/O externo (espera sem uso de CPU); limite de pool de conexões/recurso externo ainda não exposto pela carga baixa";397
+K9LR;S3_L1_chatgpt_r1;S3;L1;chatgpt;1;sim;nenhum gargalo evidente;média;média;"processamento no servidor Node.js; acesso ao banco de dados ou dependências externas";274
+KKP9;S0_L1_gemini_r3;S0;L1;gemini;3;sim;nenhum gargalo evidente;alta;alta;contenção de I/O ou pool de conexões sob maior carga, bloqueio do event loop por serialização/CPU;214
