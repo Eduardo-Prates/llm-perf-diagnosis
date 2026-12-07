@@ -119,7 +119,7 @@ for (const av of AVALIADORES) {
 <title>Avaliação: especialista ${av.n}</title><style>${CSS}</style></head>
 <body>
 <h1>Avaliação de diagnósticos de desempenho</h1>
-<p class="aviso">Especialista ${av.n}. Avalie as ${ordem.length} respostas abaixo <strong>sozinho</strong>, sem discutir com os outros especialistas até entregar. Tempo estimado: cerca de 1 hora. Registre as notas na planilha <code>notas_avaliador_${av.n}.csv</code>, na mesma ordem desta página.</p>
+<p class="aviso">Especialista ${av.n}. Avalie as ${ordem.length} respostas abaixo <strong>sozinho</strong>, sem discutir com os outros especialistas até entregar. Tempo estimado: cerca de 1 hora. Registre as notas na sua planilha de notas (<code>notas_avaliador_${av.n}</code>), que segue a mesma ordem desta página.</p>
 <p>Cada resposta foi gerada por um modelo de linguagem a partir de resultados de um teste de carga (K6) de uma API Node.js, às vezes acompanhados de telemetria do servidor. O modelo não teve acesso ao código. Você não sabe qual modelo gerou cada resposta nem qual problema existia, e não deve tentar adivinhar.</p>
 ${RUBRICA_HTML}
 ${calibracao}
