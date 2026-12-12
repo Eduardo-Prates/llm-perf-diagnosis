@@ -32,6 +32,7 @@ Class match, stability across repetitions and false positives on S0 are scored a
 | `analise/mapeamento/` | Independent class mappings by the two authors and the reconciled final mapping |
 | `analise/notas/` | Individual expert ratings (A2, B, C, transcribed claims, comments), one file per expert, identified only by number |
 | `analise/calibracao/` | Scored example shown to the experts before rating |
+| `analise/pacote_avaliadores/avaliador_1..7/` | The exact packet each expert received: an HTML page with the 18 responses and the evidence, in that expert's randomized order, and the blank rating sheet |
 | `analise/resultados/` | Computed results: class-mapping agreement, automatic metrics, expert analysis, and how each response read the K6 threshold flag (`limiar_k6.csv`, exploratory) |
 | `analise/*.mjs`, `analise/lib/` | Analysis scripts (no dependencies beyond Node.js) and a self-test of the statistics library |
 
