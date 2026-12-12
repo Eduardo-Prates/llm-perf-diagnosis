@@ -171,7 +171,7 @@ const tabela = `\\begin{table*}[!ht]
 \\small
 \\begin{tabular}{@{}llrrrrrrr@{}}
 \\hline\\hline
-Model & Level & S1 & S2 & S3 & Top-1 & Top-3 & FP (S0) & Stable \\\\
+\\textbf{Model} & \\textbf{Level} & \\textbf{S1} & \\textbf{S2} & \\textbf{S3} & \\textbf{Top-1} & \\textbf{Top-3} & \\textbf{FP (S0)} & \\textbf{Stable} \\\\
 \\hline
 ${corpo.join('\n')}
 \\hline

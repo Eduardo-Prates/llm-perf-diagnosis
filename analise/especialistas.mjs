@@ -115,8 +115,8 @@ escreverTabelaLatex(raiz, 'tab-especialistas.tex', `\\begin{table*}[!ht]
 \\small
 \\begin{tabular}{@{}llrrrrrr@{}}
 \\hline\\hline
- & & \\multicolumn{3}{c}{L1 (black-box)} & \\multicolumn{3}{c}{L2 (grey-box)} \\\\
-Scenario & Model & A2 & B & C & A2 & B & C \\\\
+ & & \\multicolumn{3}{c}{\\textbf{L1 (black-box)}} & \\multicolumn{3}{c}{\\textbf{L2 (grey-box)}} \\\\
+\\textbf{Scenario} & \\textbf{Model} & \\textbf{A2} & \\textbf{B} & \\textbf{C} & \\textbf{A2} & \\textbf{B} & \\textbf{C} \\\\
 \\hline
 ${linhas.join('\n')}
 \\hline\\hline
@@ -135,7 +135,7 @@ escreverTabelaLatex(raiz, 'tab-concordancia.tex', `\\begin{table}[!ht]
 \\small
 \\begin{tabular}{@{}lrrrrrr@{}}
 \\hline\\hline
-Criterion & $\\alpha$ & Md L1 & Md L2 & $n$ & $p$ & $r$ \\\\
+\\textbf{Criterion} & \\textbf{$\\alpha$} & \\textbf{Md L1} & \\textbf{Md L2} & \\textbf{$n$} & \\textbf{$p$} & \\textbf{$r$} \\\\
 \\hline
 ${linhaTeste('A2', 'A2 Calibration')}
 ${linhaTeste('B', 'B Actionability')}
