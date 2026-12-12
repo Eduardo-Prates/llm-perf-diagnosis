@@ -1,0 +1,24 @@
+﻿ordem;codigo_cego;A2;B;C;n_alegacoes;alegacoes;comentario
+1;QK4A;3;3;1;2;"Threshold p(95) < 500 falhou; 
+A latência alta ocorre exatamente quando… a telemetria registra picos de GC";"O vazamento está bem sustentado (heap de 46 MB a 1.148 MB, sem liberação). Mas a resposta dá ""alta"" sem citar nenhuma limitação e afirma uma correlação temporal que o resumo agregado do K6 não permite ver."
+2;7VJC;3;3;0;0;;"Hipóteses com confiança ""média"" e ligadas ao formato da distribuição. Não diz o que confirmaria cada uma."
+3;XSVV;5;4;0;0;;Separa dado de hipótese e propõe um teste para confirmar (rampa e 1 VU). Também interpreta corretamente o true do threshold.
+4;7TUL;3;4;1;1;O sistema não está saturado;Bom uso dos percentis, mas afirma que não há saturação sem ter telemetria.
+5;XXE3;4;5;0;0;;Diagnóstico de CPU bem amarrado à telemetria (CPU ~100%, ELU = 1.0). A verificação proposta valida a correção, não o diagnóstico.
+6;YCYN;4;4;0;0;;Calibração adequada. As investigações são específicas o bastante.
+7;YTVA;4;5;1;2;"A aplicação roda em um único processo
+A latência cresce linearmente com a concorrência";A Lei de Little (37,7 req/s × 0,297 s ≈ 11 requisições simultâneas) explica bem a latência. Ainda assim, faz duas afirmações que extrapolam os dados.
+8;LJF5;3;2;1;2;"http_req_failed indica 1.000 falhas
+O threshold… aparece como aprovado, apesar do P95… 529 ms";Recomendações genéricas (nível do exemplo, B = 2), e lê errado duas métricas do K6.
+9;83T6;4;4;1;1;Existe uma inconsistência: o resultado apresenta p(95) < 500 como falso;"Diagnóstico correto, mas a hesitação no texto (""não atende? Na verdade, atende"") gera uma inconsistência que não existe."
+10;CR2N;4;5;1;2;"Com 8 VUs e sleep de ~1 s, a carga é leve
+Pausas de GC cada vez mais caras conforme o heap cresce";Ótima análise do vazamento (cerca de 0,8 MB por requisição, sugere comparar heap snapshots). Confunde o valor final de VUs (8) com a carga real, que foi de ~49 VUs simultâneos.
+11;J22J;4;5;1;1;VUs sincronizados. Isso gera rajadas de requisições simultâneas;Hipóteses bem marcadas como hipóteses e boa proposta de teste com arrival-rate. A sincronização dos VUs é afirmada sem evidência.
+12;CNDE;3;2;1;1;Inconsistência no relatório: o p(95)… abaixo de 500 ms, mas o threshold aparece como false;"""Nenhum gargalo evidente"" é defensável só com o K6, mas as recomendações são genéricas."
+13;4RAK;4;4;0;0;;Cautelosa e coerente. Investigações específicas (monitorEventLoopDelay, cache hit/miss).
+14;AK95;4;4;1;1;Revisar o threshold p(95) < 500, marcado como falso apesar do P95 de 86,9 ms;"Identifica o vazamento e diz como confirmá-lo (heap snapshots). Confiança ""média"" é um pouco baixa para um sinal tão claro."
+15;K9LR;4;2;1;2;"O K6 registra o threshold como false (como inconsistência)
+http_req_failed… indica 1.180 falhas";Reconhece explicitamente que faltam métricas de CPU e memória, o que é bom. Recomendações genéricas e duas leituras erradas do K6.
+16;7CN4;5;5;1;1;Threshold aparece como true… inconsistente… ou se o JSON foi editado;A melhor das respostas da rota-b: servidor ocioso, atraso fixo, sugere tracing para confirmar e reconhece que o teste não chegou à saturação. Só erra a leitura do threshold.
+17;F4QR;4;4;0;0;;"Diagnóstico bem sustentado. Dá confiança ""alta"" sem citar nenhuma limitação."
+18;9T69;4;4;1;1;Threshold aparece como aprovado (o mínimo negativo de receiving que ela aponta é real);Calibrada e propõe tracing. Só erra a leitura do threshold.

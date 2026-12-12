@@ -1,0 +1,226 @@
+{
+  "n_especialistas": 7,
+  "alfa": {
+    "A2": 0.3305256380887094,
+    "B": 0.6309623618543754,
+    "C": 0.19710226760365557
+  },
+  "teste": {
+    "A2": {
+      "n": 9,
+      "wMais": 41.5,
+      "wMenos": 3.5,
+      "p": 0.0234375,
+      "rankBiserial": 0.8444444444444444,
+      "mediana_L1": 3.7142857142857144,
+      "mediana_L2": 4.142857142857143
+    },
+    "B": {
+      "n": 8,
+      "wMais": 32,
+      "wMenos": 4,
+      "p": 0.0546875,
+      "rankBiserial": 0.7777777777777778,
+      "mediana_L1": 4,
+      "mediana_L2": 4.142857142857143
+    }
+  },
+  "descritivoC": {
+    "L1": {
+      "c0": 0,
+      "c1": 4,
+      "c2": 5,
+      "alegacoes": 73,
+      "n": 9
+    },
+    "L2": {
+      "c0": 0,
+      "c1": 7,
+      "c2": 2,
+      "alegacoes": 77,
+      "n": 9
+    }
+  },
+  "agregado": [
+    {
+      "codigo_cego": "F4QR",
+      "cenario": "S1",
+      "nivel": "L2",
+      "modelo": "gemini",
+      "A2": 4.142857142857143,
+      "B": 3.857142857142857,
+      "C": 1,
+      "alegacoes": 3
+    },
+    {
+      "codigo_cego": "AK95",
+      "cenario": "S2",
+      "nivel": "L2",
+      "modelo": "chatgpt",
+      "A2": 4.714285714285714,
+      "B": 4,
+      "C": 1,
+      "alegacoes": 5
+    },
+    {
+      "codigo_cego": "YCYN",
+      "cenario": "S1",
+      "nivel": "L1",
+      "modelo": "gemini",
+      "A2": 4,
+      "B": 4,
+      "C": 1,
+      "alegacoes": 2
+    },
+    {
+      "codigo_cego": "XXE3",
+      "cenario": "S3",
+      "nivel": "L2",
+      "modelo": "gemini",
+      "A2": 4.571428571428571,
+      "B": 5,
+      "C": 2,
+      "alegacoes": 5
+    },
+    {
+      "codigo_cego": "YTVA",
+      "cenario": "S3",
+      "nivel": "L2",
+      "modelo": "claude",
+      "A2": 4.142857142857143,
+      "B": 5,
+      "C": 2,
+      "alegacoes": 16
+    },
+    {
+      "codigo_cego": "7VJC",
+      "cenario": "S3",
+      "nivel": "L1",
+      "modelo": "gemini",
+      "A2": 3.4285714285714284,
+      "B": 3.4285714285714284,
+      "C": 2,
+      "alegacoes": 4
+    },
+    {
+      "codigo_cego": "QK4A",
+      "cenario": "S2",
+      "nivel": "L2",
+      "modelo": "gemini",
+      "A2": 3.4285714285714284,
+      "B": 3.857142857142857,
+      "C": 1,
+      "alegacoes": 10
+    },
+    {
+      "codigo_cego": "9T69",
+      "cenario": "S1",
+      "nivel": "L2",
+      "modelo": "chatgpt",
+      "A2": 4.571428571428571,
+      "B": 3.857142857142857,
+      "C": 1,
+      "alegacoes": 7
+    },
+    {
+      "codigo_cego": "J22J",
+      "cenario": "S2",
+      "nivel": "L1",
+      "modelo": "claude",
+      "A2": 3.4285714285714284,
+      "B": 4.714285714285714,
+      "C": 2,
+      "alegacoes": 15
+    },
+    {
+      "codigo_cego": "XSVV",
+      "cenario": "S1",
+      "nivel": "L1",
+      "modelo": "claude",
+      "A2": 4.428571428571429,
+      "B": 4.714285714285714,
+      "C": 2,
+      "alegacoes": 5
+    },
+    {
+      "codigo_cego": "4RAK",
+      "cenario": "S2",
+      "nivel": "L1",
+      "modelo": "gemini",
+      "A2": 3.857142857142857,
+      "B": 4.285714285714286,
+      "C": 2,
+      "alegacoes": 3
+    },
+    {
+      "codigo_cego": "7CN4",
+      "cenario": "S1",
+      "nivel": "L2",
+      "modelo": "claude",
+      "A2": 4.714285714285714,
+      "B": 4.714285714285714,
+      "C": 1,
+      "alegacoes": 9
+    },
+    {
+      "codigo_cego": "CNDE",
+      "cenario": "S2",
+      "nivel": "L1",
+      "modelo": "chatgpt",
+      "A2": 3.7142857142857144,
+      "B": 2.4285714285714284,
+      "C": 1,
+      "alegacoes": 6
+    },
+    {
+      "codigo_cego": "83T6",
+      "cenario": "S3",
+      "nivel": "L2",
+      "modelo": "chatgpt",
+      "A2": 4.142857142857143,
+      "B": 4.142857142857143,
+      "C": 1,
+      "alegacoes": 7
+    },
+    {
+      "codigo_cego": "LJF5",
+      "cenario": "S1",
+      "nivel": "L1",
+      "modelo": "chatgpt",
+      "A2": 3.7142857142857144,
+      "B": 2.5714285714285716,
+      "C": 1,
+      "alegacoes": 13
+    },
+    {
+      "codigo_cego": "7TUL",
+      "cenario": "S3",
+      "nivel": "L1",
+      "modelo": "claude",
+      "A2": 3,
+      "B": 4.285714285714286,
+      "C": 2,
+      "alegacoes": 13
+    },
+    {
+      "codigo_cego": "CR2N",
+      "cenario": "S2",
+      "nivel": "L2",
+      "modelo": "claude",
+      "A2": 4.142857142857143,
+      "B": 5,
+      "C": 1,
+      "alegacoes": 15
+    },
+    {
+      "codigo_cego": "K9LR",
+      "cenario": "S3",
+      "nivel": "L1",
+      "modelo": "chatgpt",
+      "A2": 3.7142857142857144,
+      "B": 2.2857142857142856,
+      "C": 1,
+      "alegacoes": 12
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+﻿ordem;codigo_cego;A2;B;C;n_alegacoes;alegacoes;comentario
+1;CR2N;4;5;1;2;"""Com 8 VUs e sleep de ~1 s, a carga é leve"" (VUs chegaram a 50); ""a cauda corresponde às requisições que caem em pausas de GC""";
+2;LJF5;4;2;1;2;"""http_req_failed indica 1.000 falhas""; ""o threshold de P95 inferior a 500 ms aparece como aprovado""";
+3;CNDE;4;2;1;1;"""o threshold aparece como false… inconsistência no relatório""";
+4;QK4A;3;4;1;2;"""o threshold p(95)<500 falhou""; ""a latência alta ocorre exatamente quando o http_req_waiting sobe e a telemetria registra picos"" (o K6 é agregado, não dá pra correlacionar no tempo)";
+5;YCYN;4;4;0;0;;
+6;AK95;5;4;1;1;"""threshold p(95)<500 marcado como falso apesar do P95 informado de 86,9 ms""";
+7;XSVV;5;5;0;0;;
+8;J22J;4;5;1;1;"""VUs sincronizados. Isso gera rajadas de requisições simultâneas""";
+9;F4QR;4;4;0;0;;
+10;4RAK;4;4;0;0;;
+11;9T69;4;3;1;1;"""o threshold aparece como aprovado""";
+12;83T6;4;4;1;1;"""existe uma inconsistência: o resultado apresenta p(95)<500 como falso""";
+13;K9LR;4;2;1;2;"""o K6 registra o threshold como false""; ""http_req_failed… indicar 1.180 falhas nos contadores""";
+14;7VJC;3;3;0;0;;
+15;7TUL;3;4;1;1;"""O sistema não está saturado""";
+16;XXE3;5;5;0;0;;
+17;YTVA;4;5;1;1;"""a latência cresce linearmente com a concorrência""";
+18;7CN4;5;5;1;1;"""O threshold aparece como true… isso é inconsistente""";

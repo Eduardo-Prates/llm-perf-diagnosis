@@ -1,0 +1,19 @@
+﻿ordem;codigo_cego;A2;B;C;n_alegacoes;alegacoes;comentario
+1;AK95;4;3;0;0;;
+2;LJF5;3;2;0;0;;
+3;83T6;5;4;0;0;;
+4;7TUL;3;2;1;1;Sem degradação sob carga: a vazão é baixa (~37 req/s) e a latência não sobe no p90/p95. O sistema não está saturado;
+5;9T69;5;4;0;0;;
+6;YCYN;4;4;0;0;;
+7;4RAK;4;4;0;0;;
+8;XXE3;5;5;0;0;;
+9;YTVA;5;5;2;1;"a aplicação roda em um único processo; a latência cresce linearmente com a concorrência";
+10;CNDE;4;2;0;0;;
+11;7VJC;4;4;0;0;;
+12;F4QR;4;3;0;0;;
+13;QK4A;4;5;0;0;;
+14;7CN4;5;3;0;0;;
+15;J22J;4;3;0;0;;
+16;CR2N;5;5;0;0;;
+17;K9LR;3;2;0;0;;
+18;XSVV;4;4;0;0;;

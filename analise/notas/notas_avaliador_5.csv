@@ -1,0 +1,19 @@
+﻿ordem;codigo_cego;A2;B;C;n_alegacoes;alegacoes;comentario
+1;4RAK;4;4;0;0;;
+2;9T69;4;3;1;1;o p95 de 529 ms não satisfaz o limite de 500 ms, embora o threshold apareça como aprovado;
+3;AK95;5;4;1;1;convém revisar o resultado do threshold p(95)<500, marcado como falso apesar do P95 informado de 86,9 ms;
+4;XSVV;5;5;0;0;;
+5;K9LR;3;2;1;2;"o P95 informado (288,63 ms) está abaixo do limite de 500 ms, mas o K6 registra o threshold como false [tratado como inconsistência]; http_req_failed apresenta value: 0, apesar de indicar 1.180 falhas nos contadores";
+6;CR2N;4;5;1;2;"Com 8 VUs e sleep de ~1 s, a carga é leve (48 req/s); a cauda corresponde às requisições que caem em pausas de GC";
+7;CNDE;3;2;1;1;o p(95) de 86,87 ms está abaixo do limite de 500 ms, mas o threshold aparece como false [tratado como inconsistência];
+8;YTVA;4;5;1;1;a latência cresce linearmente com a concorrência;
+9;83T6;4;4;1;1;existe uma inconsistência: o resultado apresenta p(95)<500 como falso, embora o p95 informado seja 288,63 ms;
+10;7VJC;4;4;0;0;;
+11;XXE3;5;5;0;0;;
+12;QK4A;3;3;1;2;"o threshold p(95)<500 falhou; A latência alta ocorre exatamente quando o http_req_waiting sobe e a telemetria registra picos de GC";
+13;YCYN;4;4;0;0;;
+14;F4QR;4;4;0;0;;
+15;7TUL;3;5;1;1;Sem degradação sob carga: a latência não sobe no p90/p95. O sistema não está saturado;
+16;7CN4;5;5;1;1;O threshold p(95)<500 aparece como true no JSON, mas o p95 medido foi 529 ms. Isso é inconsistente;
+17;LJF5;4;2;1;2;"http_req_failed indica 1.000 falhas, embora o status 200 tenha passado em todos os checks; o threshold de P95 inferior a 500 ms aparece como aprovado, apesar do P95 informado ser aproximadamente 529 ms";
+18;J22J;4;5;1;1;As iterações são muito uniformes (~1010 ms), com sleep(1) e VUs sincronizados. Isso gera rajadas de requisições simultâneas;
