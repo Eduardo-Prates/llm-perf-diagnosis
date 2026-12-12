@@ -31,6 +31,7 @@ Class match, stability across repetitions and false positives on S0 are scored a
 | [`avaliacao/RUBRICA.md`](avaliacao/RUBRICA.md) | Expert rubric, automatic scoring rules and analysis plan, frozen before data collection (tag `rubrica-v2`) |
 | `analise/mapeamento/` | Independent class mappings by the two authors and the reconciled final mapping |
 | `analise/notas/` | Individual expert ratings (A2, B, C, transcribed claims, comments), one file per expert, identified only by number |
+| `analise/notas/originais/` | The rating material exactly as each expert left it: the evaluation document exported to PDF and the filled rating sheet in XLSX (expert 5 returned an XLSX produced by a tablet app instead of the shared sheet) |
 | `analise/calibracao/` | Scored example shown to the experts before rating |
 | `analise/pacote_avaliadores/avaliador_1..7/` | The exact packet each expert received: an HTML page with the 18 responses and the evidence, in that expert's randomized order, and the blank rating sheet |
 | `analise/resultados/` | Computed results: class-mapping agreement, automatic metrics, expert analysis, and how each response read the K6 threshold flag (`limiar_k6.csv`, exploratory) |
