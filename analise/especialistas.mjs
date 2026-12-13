@@ -129,17 +129,18 @@ const linhaTeste = (crit, nome) => {
   return `${nome} & ${fmt(alfa[crit])} & ${fmt(t.mediana_L1, 1)} & ${fmt(t.mediana_L2, 1)} & ${t.n} & ${fmtP(t.p)} & ${fmt(t.rankBiserial)} \\\\`;
 };
 escreverTabelaLatex(raiz, 'tab-concordancia.tex', `\\begin{table}[!ht]
-\\caption{Inter-rater agreement (ordinal Krippendorff's $\\alpha$) and paired comparison of L1 and L2 over the nine faulty cells (exact Wilcoxon signed-rank; $n$ excludes ties; $r$: matched-pairs rank-biserial correlation, positive when L2 scores higher). C is reported descriptively.}
+\\caption{Inter-rater agreement (ordinal Krippendorff's $\\alpha$) and paired comparison of L1 and L2 over the nine faulty cells (exact Wilcoxon signed-rank; $n$ excludes ties; $r$: matched-pairs rank-biserial correlation, positive when L2 scores higher). C is reported descriptively: its L1 and L2 columns give the number of cells with median 0/1/2.}
 \\label{tab:agreement}
 \\centering
 \\small
+\\setlength{\\tabcolsep}{4pt}
 \\begin{tabular}{@{}lrrrrrr@{}}
 \\hline\\hline
 \\textbf{Criterion} & \\textbf{$\\alpha$} & \\textbf{Md L1} & \\textbf{Md L2} & \\textbf{$n$} & \\textbf{$p$} & \\textbf{$r$} \\\\
 \\hline
 ${linhaTeste('A2', 'A2 Calibration')}
 ${linhaTeste('B', 'B Actionability')}
-C Unsupported claims & ${fmt(alfa.C)} & \\multicolumn{5}{l}{L1: ${descritivoC.L1.c0}/${descritivoC.L1.c1}/${descritivoC.L1.c2}; L2: ${descritivoC.L2.c0}/${descritivoC.L2.c1}/${descritivoC.L2.c2} (C = 0/1/2)} \\\\
+C Unsupp.\\ claims & ${fmt(alfa.C)} & ${descritivoC.L1.c0}/${descritivoC.L1.c1}/${descritivoC.L1.c2} & ${descritivoC.L2.c0}/${descritivoC.L2.c1}/${descritivoC.L2.c2} & -- & -- & -- \\\\
 \\hline\\hline
 \\end{tabular}
 \\end{table}
