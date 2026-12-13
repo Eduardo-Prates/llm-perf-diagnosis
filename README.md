@@ -62,9 +62,10 @@ node teste_estatistica.mjs   # checks the statistics library against reference v
 node metricas.mjs --kappa    # agreement between the two class mappings
 node metricas.mjs            # automatic metrics (top-1, top-3, false positives, stability, McNemar)
 node especialistas.mjs       # expert ratings: Krippendorff alpha, Wilcoxon, aggregated scores
+node figura_acertos.mjs      # figure: main class of each response (reads metricas.json)
 ```
 
-Results are written to `analise/resultados/`, and the LaTeX tables used in the paper to `artigo/`.
+Results are written to `analise/resultados/`, and the LaTeX tables and figure used in the paper to `artigo/`.
 
 ## License
 
