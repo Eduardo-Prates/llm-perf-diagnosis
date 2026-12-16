@@ -129,7 +129,7 @@ const linhaTeste = (crit, nome) => {
   return `${nome} & ${fmt(alfa[crit])} & ${fmt(t.mediana_L1, 1)} & ${fmt(t.mediana_L2, 1)} & ${t.n} & ${fmtP(t.p)} & ${fmt(t.rankBiserial)} \\\\`;
 };
 escreverTabelaLatex(raiz, 'tab-concordancia.tex', `\\begin{table}[!ht]
-\\caption{Inter-rater agreement (ordinal Krippendorff's $\\alpha$) and paired comparison of L1 and L2 over the nine faulty cells (exact Wilcoxon signed-rank; $n$ excludes ties; $r$: matched-pairs rank-biserial correlation, positive when L2 scores higher). C is reported descriptively: its L1 and L2 columns give the number of cells with median 0/1/2.}
+\\caption{Inter-rater agreement (ordinal Krippendorff's $\\alpha$) and paired comparison of L1 and L2 over the nine faulty cells (exact Wilcoxon signed-rank; $n$ excludes ties; $r$: matched-pairs rank-biserial correlation, positive when L2 scores higher). C is reported descriptively: its L1 and L2 columns give the number of cells whose highest rating across experts is 0/1/2.}
 \\label{tab:agreement}
 \\centering
 \\small
